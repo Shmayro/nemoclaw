@@ -14,7 +14,7 @@
 # differs from the one recorded in the published image's labels.
 #
 # Env: EVENT_NAME, SCHEDULE (cron of the scheduled run), REF_NAME,
-#      DEFAULT_BRANCH, FORCE (manual input), IMAGE.
+#      DEFAULT_BRANCH, IMAGE.
 set -euo pipefail
 
 UPSTREAM=https://github.com/NVIDIA/NemoClaw.git
@@ -62,7 +62,6 @@ case "${EVENT_NAME:-}" in
   *)
     build_stable=true ;;
 esac
-[ "${FORCE:-false}" = "true" ] && { build_stable=true; build_edge=true; }
 
 entries=()
 add() { # channel ref version commit

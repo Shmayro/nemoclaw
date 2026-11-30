@@ -32,7 +32,7 @@ Lost the password? `docker exec nemoclaw cat /nemoclaw-data/.ttyd-credentials`
 | Tag | What it is | When it changes |
 |-----|------------|-----------------|
 | `latest` | NemoClaw at NVIDIA's last-known-good release (what NVIDIA's own installer installs) | Within a day of a new NemoClaw release, and weekly for OS security updates |
-| `0.0.145` (one per NemoClaw version) | That NemoClaw release, pinned | Weekly rebuild for OS security updates |
+| `0.0.145` (one per NemoClaw version) | That NemoClaw release, pinned | Rebuilt weekly for OS security updates while it is the current release, then frozen once a newer NemoClaw release becomes `latest` |
 | `edge` | NemoClaw `main`, for trying fixes before they are released | Within a day of a change on `main` |
 
 Every tag is built for **amd64 and arm64**, and each architecture is smoke-tested natively before anything is published: the container starts and turns healthy, the web terminal asks for a login and accepts the generated one, the password survives a restart, `nemoclaw` and `openshell` answer, and `nemoclaw onboard` passes all its preflight checks against a real Docker daemon. If any check fails, nothing is published, the previous image stays in place and an issue is opened here.
@@ -80,6 +80,7 @@ Any environment variable NemoClaw documents (`OPENAI_API_KEY`, `ANTHROPIC_API_KE
 - **The web terminal is a root shell in that container.** It therefore has a login by default: a random password generated on first start, printed once in the logs and kept in the data volume. Set `TTYD_USER` and `TTYD_PASS` to choose your own.
 - **Host networking** (`--network host`) is needed so NemoClaw reaches the OpenShell gateway on localhost; it also means port 7681 is open on every interface of the host. Do not expose it to the internet; put it behind a VPN or an authenticating reverse proxy if you need remote access.
 - `TTYD_AUTH=none` turns the login off. Use it only behind a proxy that authenticates for you.
+- **The login is visible to local users of the host.** ttyd receives it on its command line, so anyone who can log in to the host can read it with `ps`. On a shared host, put your own authenticating reverse proxy in front and set `TTYD_AUTH=none`, or restrict who can log in to the host. A proper fix is planned.
 
 ## Settings
 
