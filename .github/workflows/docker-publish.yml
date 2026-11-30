@@ -1,56 +1,254 @@
-name: Build and Push Docker Image
+name: Build, test and publish
+
+# Two channels, both amd64 + arm64, each built and smoke-tested natively
+# before anything is tagged:
+#   stable  NemoClaw at NVIDIA's `lkg` release  ->  latest, X.Y.Z
+#   edge    NemoClaw main                       ->  edge
+# Daily: rebuild a channel only when upstream moved. Weekly: rebuild both
+# without cache for base-image security updates. Any failure outside a pull
+# request publishes nothing for that channel and opens (or updates) an issue.
 
 on:
   push:
     branches: [main]
-    tags: ['v*']
   pull_request:
     branches: [main]
+  schedule:
+    - cron: '17 5 * * *'   # daily upstream check
+    - cron: '23 4 * * 1'   # weekly rebuild without cache (keep in sync with WEEKLY_CRON)
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Rebuild both channels even if upstream did not change
+        type: boolean
+        default: false
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: shmayro/nemoclaw
+  WEEKLY_CRON: '23 4 * * 1'
 
 jobs:
-  build-and-push:
-    runs-on: ubuntu-latest
+  resolve:
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.r.outputs.matrix }}
+      push: ${{ steps.r.outputs.push }}
+      no_cache: ${{ steps.r.outputs.no_cache }}
+      stable_ref: ${{ steps.r.outputs.stable_ref }}
+      stable_version: ${{ steps.r.outputs.stable_version }}
+      edge_ref: ${{ steps.r.outputs.edge_ref }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+      - name: Resolve upstream versions and what to build
+        id: r
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          SCHEDULE: ${{ github.event.schedule }}
+          REF_NAME: ${{ github.ref_name }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          FORCE: ${{ inputs.force }}
+        run: .github/scripts/resolve.sh
 
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+  build:
+    needs: resolve
+    if: needs.resolve.outputs.matrix != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.resolve.outputs.matrix) }}
+    name: build ${{ matrix.channel }} ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
 
-      - name: Log in to DockerHub
-        if: github.event_name != 'pull_request'
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Check the Docker Hub login
+        if: needs.resolve.outputs.push == 'true' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
         uses: docker/login-action@v3
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      - name: Extract metadata
+      - name: Labels
         id: meta
         uses: docker/metadata-action@v5
         with:
-          images: shmayro/nemoclaw
-          tags: |
-            type=ref,event=branch
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=raw,value=latest,enable={{is_default_branch}}
+          images: ${{ env.IMAGE }}
+          labels: |
+            org.opencontainers.image.title=NemoClaw in Docker
+            org.opencontainers.image.description=NVIDIA NemoClaw in one docker run: web terminal, generated login, rebuilt and tested on every NemoClaw release
+            org.opencontainers.image.version=${{ matrix.version || format('edge-{0}', matrix.commit) }}
+            io.github.shmayro.nemoclaw.commit=${{ matrix.commit }}
+            io.github.shmayro.nemoclaw.channel=${{ matrix.channel }}
 
-      - name: Build and push
+      - name: Build for the smoke test
         uses: docker/build-push-action@v6
         with:
           context: .
-          platforms: linux/amd64
-          push: ${{ github.event_name != 'pull_request' }}
-          tags: ${{ steps.meta.outputs.tags }}
+          platforms: linux/${{ matrix.arch }}
+          build-args: NEMOCLAW_REF=${{ matrix.ref }}
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          pull: true
+          no-cache: ${{ needs.resolve.outputs.no_cache == 'true' }}
+          cache-from: type=gha,scope=${{ matrix.channel }}-${{ matrix.arch }}
+          cache-to: type=gha,scope=${{ matrix.channel }}-${{ matrix.arch }},mode=max
+          load: true
+          tags: nemoclaw:smoke
 
-      - name: Update DockerHub description
-        if: github.event_name != 'pull_request'
+      - name: Smoke test
+        run: tests/smoke.sh nemoclaw:smoke "${{ matrix.version }}"
+
+      - name: Push by digest (untagged until every architecture passed)
+        id: push
+        if: needs.resolve.outputs.push == 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/${{ matrix.arch }}
+          build-args: NEMOCLAW_REF=${{ matrix.ref }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=${{ matrix.channel }}-${{ matrix.arch }}
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
+
+      - name: Record the digest
+        if: needs.resolve.outputs.push == 'true'
+        run: |
+          mkdir -p digests
+          touch "digests/${DIGEST#sha256:}"
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+
+      - uses: actions/upload-artifact@v4
+        if: needs.resolve.outputs.push == 'true'
+        with:
+          name: digests-${{ matrix.channel }}-${{ matrix.arch }}
+          path: digests/*
+          retention-days: 1
+
+  publish:
+    needs: [resolve, build]
+    # Each channel publishes on its own: an edge failure never blocks stable.
+    if: always() && needs.resolve.outputs.push == 'true' && needs.resolve.outputs.matrix != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        channel: [stable, edge]
+    name: publish ${{ matrix.channel }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write   # badges branch
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: digests
+          pattern: digests-${{ matrix.channel }}-*
+          merge-multiple: true
+
+      - name: Every architecture built and passed?
+        id: ready
+        env:
+          MATRIX: ${{ needs.resolve.outputs.matrix }}
+        run: |
+          expected="$(jq --arg c '${{ matrix.channel }}' '[.[] | select(.channel == $c)] | length' <<<"$MATRIX")"
+          got="$(find digests -type f 2>/dev/null | wc -l)"
+          echo "expected=$expected got=$got"
+          if [ "$expected" = "0" ]; then echo "go=false" >>"$GITHUB_OUTPUT"; exit 0; fi
+          if [ "$got" != "$expected" ]; then
+            echo "::error::${{ matrix.channel }}: $got of $expected architectures passed, nothing published"
+            exit 1
+          fi
+          echo "go=true" >>"$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v3
+        if: steps.ready.outputs.go == 'true'
+
+      - uses: docker/login-action@v3
+        if: steps.ready.outputs.go == 'true'
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Tag the multi-arch image
+        if: steps.ready.outputs.go == 'true'
+        env:
+          VERSION: ${{ needs.resolve.outputs.stable_version }}
+        run: |
+          if [ '${{ matrix.channel }}' = stable ]; then
+            tags=(-t "$IMAGE:latest" -t "$IMAGE:$VERSION")
+          else
+            tags=(-t "$IMAGE:edge")
+          fi
+          refs=()
+          for f in digests/*; do refs+=("$IMAGE@sha256:$(basename "$f")"); done
+          docker buildx imagetools create "${tags[@]}" "${refs[@]}"
+          docker buildx imagetools inspect "${tags[1]}"
+
+      - name: Update the README badges
+        if: steps.ready.outputs.go == 'true' && matrix.channel == 'stable'
+        env:
+          VERSION: ${{ needs.resolve.outputs.stable_ref }}
+        run: |
+          if git fetch origin badges; then
+            git worktree add badges-wt origin/badges
+          else
+            git worktree add --detach badges-wt
+            git -C badges-wt checkout --orphan badges
+            git -C badges-wt rm -rfq .
+          fi
+          today="$(date -u +%F)"
+          jq -n --arg m "$VERSION" '{schemaVersion:1, label:"built from NemoClaw", message:$m, color:"76b900"}' > badges-wt/nemoclaw.json
+          jq -n --arg m "$today" '{schemaVersion:1, label:"tested", message:$m, color:"brightgreen"}' > badges-wt/tested.json
+          cd badges-wt
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add nemoclaw.json tested.json
+          git diff --cached --quiet || git commit -qm "badges: NemoClaw $VERSION, tested $today"
+          git push origin HEAD:badges
+
+      - name: Update the Docker Hub page
+        if: steps.ready.outputs.go == 'true' && matrix.channel == 'stable'
         uses: peter-evans/dockerhub-description@v4
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
-          repository: shmayro/nemoclaw
+          repository: ${{ env.IMAGE }}
+          short-description: NVIDIA NemoClaw in one docker run. Web terminal with login, rebuilt and tested on every release
           readme-filepath: ./README.md
+
+  report-failure:
+    needs: [resolve, build, publish]
+    if: failure() && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    permissions:
+      issues: write
+    steps:
+      - name: Open or update the pipeline-failure issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          STABLE: ${{ needs.resolve.outputs.stable_ref }}
+          EDGE: ${{ needs.resolve.outputs.edge_ref }}
+        run: |
+          gh label create pipeline-failure --color B60205 --description "The build/test/publish pipeline failed" --force
+          body="The image pipeline failed (${{ github.event_name }}). Nothing was published for the failing channel; the previous tags stay as they were.
+
+          - Run: $RUN_URL
+          - NemoClaw stable (lkg): ${STABLE:-unknown}
+          - NemoClaw edge (main): ${EDGE:-unknown}"
+          existing="$(gh issue list --label pipeline-failure --state open --json number --jq '.[0].number')"
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body "$body"
+          else
+            gh issue create --title "Image pipeline failed" --label pipeline-failure --body "$body"
+          fi

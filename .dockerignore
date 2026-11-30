@@ -8,3 +8,4 @@ LICENSE
 .gitignore
 .dockerignore
 nemoclaw-data/
+tests/

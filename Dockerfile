@@ -2,9 +2,10 @@ FROM ubuntu:24.04
 
 LABEL maintainer="shmayro"
 LABEL org.opencontainers.image.source="https://github.com/shmayro/nemoclaw"
-LABEL org.opencontainers.image.description="Plug-and-play NemoClaw (NVIDIA AI Agent) in Docker"
+LABEL org.opencontainers.image.description="NVIDIA NemoClaw in one docker run: web terminal with a login, rebuilt and tested on every NemoClaw release"
 
 ENV DEBIAN_FRONTEND=noninteractive
+ENV PATH="/root/.local/bin:${PATH}"
 
 # ── System packages ──
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -16,6 +17,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     supervisor \
     python3 \
     openssh-client \
+    binutils \
+    iproute2 \
+    lsof \
+    procps \
     && rm -rf /var/lib/apt/lists/*
 
 # ── Docker CLI only (uses host Docker via mounted socket) ──
@@ -36,25 +41,27 @@ RUN curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
 
 # ── ttyd (web terminal) ──
 ARG TTYD_VERSION=1.7.7
-RUN curl -fsSL -o /usr/bin/ttyd \
-    "https://github.com/tsl0922/ttyd/releases/download/${TTYD_VERSION}/ttyd.x86_64" \
+RUN case "$(dpkg --print-architecture)" in \
+      amd64) TTYD_ARCH=x86_64 ;; \
+      arm64) TTYD_ARCH=aarch64 ;; \
+      *) echo "unsupported architecture" >&2; exit 1 ;; \
+    esac \
+    && curl -fsSL -o /usr/bin/ttyd \
+      "https://github.com/tsl0922/ttyd/releases/download/${TTYD_VERSION}/ttyd.${TTYD_ARCH}" \
     && chmod +x /usr/bin/ttyd
 
-# ── NemoClaw ──
-# NOTE: Pin to a specific version tag when NemoClaw releases stable versions.
-# For now, using latest as NemoClaw is in early preview (alpha, March 2026).
-RUN curl -fsSL https://www.nvidia.com/nemoclaw.sh -o /tmp/nemoclaw-install.sh \
-    && sed -i 's/^ *run_onboard$/# run_onboard (skipped - will run at container start)/' /tmp/nemoclaw-install.sh \
-    && bash /tmp/nemoclaw-install.sh \
-    && rm /tmp/nemoclaw-install.sh
-
-# ── Preserve NemoClaw install for volume persistence ──
-# The install script puts source in ~/.nemoclaw/source and npm-links it.
-# We copy the install to /opt/nemoclaw-initial so the entrypoint can
-# seed the persistent volume on first run.
-RUN cp -a /root/.nemoclaw /opt/nemoclaw-initial
+# ── NemoClaw + OpenShell CLI ──
+# NEMOCLAW_REF: `lkg` (NVIDIA's last known good, what the official installer
+# installs), a release tag such as v0.0.145, or `main` for the edge build.
+# The CLI lives in the image (/opt/nemoclaw), so a new image upgrades it;
+# only state (credentials, sandboxes, gateway config) lives in the volume.
+ARG NEMOCLAW_REF=lkg
+COPY install-nemoclaw.sh /usr/local/lib/install-nemoclaw.sh
+RUN bash /usr/local/lib/install-nemoclaw.sh && rm -rf /root/.npm /tmp/*
 
 # ── Configuration ──
+# HOME in the volume: NemoClaw, OpenShell and agent state persist across upgrades.
+ENV HOME=/nemoclaw-data/home
 RUN mkdir -p /nemoclaw-data /var/log/supervisor
 
 COPY supervisord.conf /etc/supervisor/conf.d/supervisord.conf
@@ -66,8 +73,9 @@ EXPOSE 7681
 
 VOLUME ["/nemoclaw-data"]
 
+# ttyd answers 401 when the login is on, 200 when off: both mean healthy.
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 \
-    CMD curl -f http://localhost:7681 || exit 1
+    CMD curl -so /dev/null -w '%{http_code}' http://localhost:${TTYD_PORT:-7681} | grep -qE '^(200|401)$' || exit 1
 
 STOPSIGNAL SIGTERM
 
