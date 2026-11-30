@@ -40,7 +40,7 @@ if [ "${TTYD_AUTH:-}" = "none" ]; then
   rm -f /run/ttyd-credential
   echo "WARNING: web terminal login disabled (TTYD_AUTH=none). Anyone who reaches port 7681 gets a root shell."
 elif [ -n "${TTYD_USER:-}" ] && [ -n "${TTYD_PASS:-}" ]; then
-  printf '%s:%s' "${TTYD_USER}" "${TTYD_PASS}" > /run/ttyd-credential
+  (umask 077; printf '%s:%s' "${TTYD_USER}" "${TTYD_PASS}" > /run/ttyd-credential)
   echo "Web terminal login: user '${TTYD_USER}' with the password from TTYD_PASS."
 else
   if [ ! -s "${TTYD_CREDENTIALS_FILE}" ]; then
@@ -88,29 +88,24 @@ else
   echo "Docker socket detected."
 fi
 
-# ── Inference keys: passed to the web terminal's environment, read by `nemoclaw onboard` ──
-if [ -z "${NVIDIA_API_KEY:-}${OPENROUTER_API_KEY:-}${OPENAI_API_KEY:-}${ANTHROPIC_API_KEY:-}${GEMINI_API_KEY:-}" ]; then
+# ── First run ──
+# NEMOCLAW_AGENT or NEMOCLAW_PROVIDER set: onboard now from the container
+# env, in the background (docker logs show the progress). Otherwise the web
+# terminal walks the user through it on the first session.
+firstrun_status="$(nemoclaw-firstrun status)"
+if [ "${firstrun_status}" = onboarded ]; then
   echo "============================================"
-  echo "No inference API key provided."
-  echo ""
-  echo "  NVIDIA (free):  -e NVIDIA_API_KEY=nvapi-...   (https://build.nvidia.com)"
-  echo "  OpenAI:         -e OPENAI_API_KEY=sk-..."
-  echo "  OpenRouter, Anthropic, Gemini, Ollama and others are offered by 'nemoclaw onboard'."
-  echo "============================================"
-fi
-
-# ── Onboarding status ──
-if [ -s "${NEMOCLAW_CONFIG_DIR}/sandboxes.json" ]; then
-  echo "============================================"
-  echo "NemoClaw is ready: http://localhost:7681  (or: docker exec -it nemoclaw bash)"
+  echo "NemoClaw is ready: http://localhost:${TTYD_PORT:-7681}  (or: docker exec -it nemoclaw bash)"
   echo "  nemoclaw list                 # your sandboxes"
   echo "  nemoclaw <name> connect       # open one"
   echo "============================================"
+elif [ -n "${NEMOCLAW_AGENT:-}${NEMOCLAW_PROVIDER:-}" ] && [ -S /var/run/docker.sock ]; then
+  nemoclaw-firstrun auto &
 elif [ "${SKIP_ONBOARD:-}" != "1" ]; then
   echo "============================================"
-  echo "NemoClaw needs initial setup."
-  echo "Open http://localhost:7681 and run:"
-  echo "  nemoclaw onboard"
+  echo "NemoClaw needs a first setup: open http://localhost:${TTYD_PORT:-7681}"
+  echo "and answer a few questions (agent, provider, API key)."
+  echo "Or skip them: docker run ... -e NEMOCLAW_AGENT=openclaw -e NVIDIA_API_KEY=nvapi-..."
   echo "============================================"
 fi
 

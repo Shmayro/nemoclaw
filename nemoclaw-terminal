@@ -1,0 +1,13 @@
+#!/bin/bash
+# What the web terminal runs: the guided first run on the first session (no
+# sandbox yet, not skipped before), a reminder while nothing is onboarded,
+# then a login shell. `docker exec -it nemoclaw bash` skips all of this.
+cd "${HOME}" || true
+case "$(nemoclaw-firstrun status)" in
+  new | failed) nemoclaw-firstrun guided ;;
+  running) nemoclaw-firstrun guided ;;
+  skipped)
+    echo "NemoClaw is not set up yet: run nemoclaw-firstrun (guided) or nemoclaw onboard (every option)."
+    ;;
+esac
+exec /bin/bash -l

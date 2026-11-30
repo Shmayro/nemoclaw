@@ -1,0 +1,285 @@
+#!/bin/bash
+# First run of the image: onboards NemoClaw once, the first time.
+#
+#   nemoclaw-firstrun            guided: ask agent, provider, key, then onboard
+#   nemoclaw-firstrun auto       zero-question: onboard from the container env
+#                                (NEMOCLAW_AGENT and/or NEMOCLAW_PROVIDER set),
+#                                started in the background by the entrypoint
+#   nemoclaw-firstrun status     prints: onboarded | running | failed | skipped | new
+#
+# Both modes run `nemoclaw onboard --non-interactive` with the choices in its
+# environment. API keys go to that process's environment only: never on a
+# command line, never in a file of ours (NemoClaw keeps its own credential
+# store in ~/.nemoclaw, in the data volume).
+set -uo pipefail
+
+STATE_DIR="${HOME}/.nemoclaw-image"
+LOG="${STATE_DIR}/firstrun.log"
+STATE_FILE="${STATE_DIR}/firstrun.state"
+PID_FILE="${STATE_DIR}/firstrun.pid"
+LOCK="${STATE_DIR}/firstrun.lock"
+SANDBOXES="${HOME}/.nemoclaw/sandboxes.json"
+mkdir -p "$STATE_DIR"
+chmod 700 "$STATE_DIR"
+
+if [ -t 1 ]; then
+  B=$'\e[1m' D=$'\e[2m' G=$'\e[32m' R=$'\e[31m' Y=$'\e[33m' N=$'\e[0m'
+else
+  B='' D='' G='' R='' Y='' N=''
+fi
+
+onboarded() {
+  [ -s "$SANDBOXES" ] && python3 -I -c '
+import json, sys
+try:
+    data = json.load(open(sys.argv[1]))
+except Exception:
+    sys.exit(1)
+sys.exit(0 if data.get("sandboxes") else 1)' "$SANDBOXES"
+}
+
+running() {
+  [ -s "$PID_FILE" ] && kill -0 "$(cat "$PID_FILE")" 2>/dev/null
+}
+
+status() {
+  if onboarded; then echo onboarded
+  elif running; then echo running
+  elif [ -s "$STATE_FILE" ]; then cat "$STATE_FILE"
+  else echo new
+  fi
+}
+
+# Provider key -> the env var holding its API key.
+key_var() {
+  case "$1" in
+    build) echo NVIDIA_API_KEY ;;
+    openrouter) echo OPENROUTER_API_KEY ;;
+    openai) echo OPENAI_API_KEY ;;
+    anthropic) echo ANTHROPIC_API_KEY ;;
+    gemini) echo GEMINI_API_KEY ;;
+    *) echo "" ;;
+  esac
+}
+
+# The provider whose key is in the env, in NemoClaw's menu order.
+provider_from_env() {
+  local p v
+  if [ -n "${NVIDIA_INFERENCE_API_KEY:-}" ]; then echo build; return 0; fi
+  for p in build openrouter openai anthropic gemini; do
+    v="$(key_var "$p")"
+    if [ -n "${!v:-}" ]; then echo "$p"; return 0; fi
+  done
+}
+
+ollama_up() {
+  curl -sf -m 2 http://127.0.0.1:11434/api/tags >/dev/null 2>&1
+}
+
+wait_for_docker() {
+  local i
+  for i in $(seq 1 30); do
+    docker info >/dev/null 2>&1 && return 0
+    sleep 1
+  done
+  return 1
+}
+
+# Reads `nemoclaw onboard --events=jsonl` on stdin and prints the steps.
+render_events() {
+  python3 -I -u /usr/local/lib/nemoclaw-image/render-events.py "$1" "$B" "$G" "$R" "$D" "$N"
+}
+
+# run_onboard AGENT PROVIDER MODE(guided|auto): needs the provider key exported.
+run_onboard() {
+  local agent="$1" provider="$2" mode="$3" rc result_file
+  result_file="$(mktemp)"
+  echo running >"$STATE_FILE"
+  echo $$ >"$PID_FILE"
+  {
+    echo "=== $(date -u +%FT%TZ) nemoclaw onboard (${mode}): agent=${agent} provider=${provider} model=${NEMOCLAW_MODEL:-default}"
+  } >>"$LOG"
+  export NEMOCLAW_AGENT="$agent" NEMOCLAW_PROVIDER="$provider"
+  if [ "$mode" = guided ]; then
+    nemoclaw onboard --non-interactive --yes-i-accept-third-party-software \
+      --agent "$agent" --events=jsonl 2>>"$LOG" | render_events "$result_file"
+    rc=${PIPESTATUS[0]}
+  else
+    # Docker logs get NemoClaw's own progress; the log file keeps a copy.
+    nemoclaw onboard --non-interactive --yes-i-accept-third-party-software \
+      --agent "$agent" 2>&1 | tee -a "$LOG"
+    rc=${PIPESTATUS[0]}
+  fi
+  rm -f "$PID_FILE" "$result_file"
+  if [ "$rc" -eq 0 ] && onboarded; then
+    echo done >"$STATE_FILE"
+    return 0
+  fi
+  echo failed >"$STATE_FILE"
+  return 1
+}
+
+print_ready() {
+  local name
+  name="$(python3 -I -c '
+import json, sys
+data = json.load(open(sys.argv[1]))
+print(data.get("defaultSandbox") or next(iter(data.get("sandboxes") or {}), ""))' "$SANDBOXES" 2>/dev/null)"
+  echo ""
+  echo "${G}${B}NemoClaw is ready.${N}"
+  echo "  nemoclaw ${name:-<name>} connect       open the sandbox and talk to your agent"
+  echo "  nemoclaw ${name:-<name>} status        health of the sandbox"
+  echo "  nemoclaw list                 your sandboxes"
+  echo "  nemoclaw onboard              add another agent or change provider"
+  echo ""
+}
+
+auto() {
+  onboarded && return 0
+  local agent="${NEMOCLAW_AGENT:-openclaw}" provider="${NEMOCLAW_PROVIDER:-}"
+  provider="${provider:-$(provider_from_env)}"
+  if [ -z "$provider" ]; then
+    echo "First run: NEMOCLAW_AGENT is set but no provider key was found."
+    echo "  Pass one of NVIDIA_API_KEY, OPENROUTER_API_KEY, OPENAI_API_KEY, ANTHROPIC_API_KEY,"
+    echo "  GEMINI_API_KEY, or set NEMOCLAW_PROVIDER (ollama, custom, ...). Or onboard in the web terminal."
+    echo failed >"$STATE_FILE"
+    return 1
+  fi
+  if ! wait_for_docker; then
+    echo "First run: the Docker socket does not answer, onboarding skipped."
+    echo failed >"$STATE_FILE"
+    return 1
+  fi
+  exec 9>"$LOCK"
+  if ! flock -n 9; then
+    echo "First run: an onboarding is already running."
+    return 0
+  fi
+  echo "============================================"
+  echo "First run: onboarding ${agent} with ${provider} (5-15 minutes)."
+  echo "============================================"
+  if run_onboard "$agent" "$provider" auto; then
+    echo "============================================"
+    echo "First run: onboarding finished. Open the web terminal and run: nemoclaw list"
+    echo "============================================"
+  else
+    echo "============================================"
+    echo "First run: onboarding failed (log: ${LOG})."
+    echo "Fix the settings and restart the container, or onboard in the web terminal."
+    echo "============================================"
+    return 1
+  fi
+}
+
+ask() { # ask PROMPT DEFAULT -> REPLY
+  local reply
+  read -r -p "$1" reply || exit 130
+  REPLY="${reply:-$2}"
+}
+
+guided() {
+  if onboarded; then print_ready; return 0; fi
+  exec 9>"$LOCK"
+  if ! flock -n 9; then
+    echo "${Y}An onboarding is already running${N} (started from the container settings or another tab)."
+    echo "Following its log; Ctrl-C to get a shell."
+    tail -n 20 -f "$LOG" --pid="$(cat "$PID_FILE" 2>/dev/null || echo 1)" 2>/dev/null
+    onboarded && print_ready
+    return 0
+  fi
+  trap 'echo; echo "Skipped. Run ${B}nemoclaw-firstrun${N} to start again, or ${B}nemoclaw onboard${N} for the full wizard."; [ "$(status)" = running ] || echo skipped >"$STATE_FILE"; exit 130' INT
+
+  echo ""
+  echo "${B}Welcome to NemoClaw.${N} A few questions, then your first agent sandbox is built (5-15 minutes)."
+  echo "${D}Ctrl-C skips this; run nemoclaw-firstrun later, or nemoclaw onboard for every option.${N}"
+  echo ""
+
+  local agent provider keyvar key model choice
+  echo "${B}1. Agent${N}"
+  echo "   1) OpenClaw      personal assistant with a web dashboard and chat channels (default)"
+  echo "   2) Hermes        Nous Research's agent, with its own dashboard and API"
+  echo "   3) Deep Agents   LangChain Deep Agents Code, a coding agent in the terminal"
+  while :; do
+    ask "   Choose [1]: " 1
+    case "$REPLY" in
+      1) agent=openclaw; break ;;
+      2) agent=hermes; break ;;
+      3) agent=langchain-deepagents-code; break ;;
+    esac
+  done
+
+  echo ""
+  echo "${B}2. Inference provider${N}"
+  echo "   1) NVIDIA Endpoints   free key at https://build.nvidia.com (default)"
+  echo "   2) OpenRouter         key at https://openrouter.ai/keys"
+  echo "   3) OpenAI             key at https://platform.openai.com/api-keys"
+  local other=4 ollama_choice=""
+  if [ "${NEMOCLAW_IMAGE_OLLAMA:-0}" = 1 ] && ollama_up; then
+    ollama_choice=4 other=5
+    echo "   4) Ollama             running on this host, no key needed"
+  fi
+  echo "   ${other}) Something else     Anthropic, Gemini, vLLM, any compatible endpoint: NemoClaw's full wizard"
+  while :; do
+    ask "   Choose [1]: " 1
+    case "$REPLY" in
+      1) provider=build; break ;;
+      2) provider=openrouter; break ;;
+      3) provider=openai; break ;;
+      "$ollama_choice") [ -n "$ollama_choice" ] && { provider=ollama; break; } ;;
+      "$other")
+        echo skipped >"$STATE_FILE"
+        trap - INT
+        exec 9>&-
+        nemoclaw onboard --agent "$agent"
+        onboarded && { echo done >"$STATE_FILE"; print_ready; }
+        return 0 ;;
+    esac
+  done
+
+  keyvar="$(key_var "$provider")"
+  if [ -n "$keyvar" ]; then
+    echo ""
+    echo "${B}3. API key${N}"
+    if [ -n "${!keyvar:-}" ]; then
+      ask "   ${keyvar} is set in the container settings. Use it? [Y/n]: " y
+      case "$REPLY" in [Nn]*) unset "$keyvar" ;; esac
+    fi
+    while [ -z "${!keyvar:-}" ]; do
+      read -r -s -p "   Paste your ${keyvar} (hidden): " key || exit 130
+      echo ""
+      key="$(printf '%s' "$key" | tr -d '[:space:]')"
+      [ -n "$key" ] && printf -v "$keyvar" '%s' "$key"
+    done
+    export "${keyvar?}"
+    unset key
+  fi
+
+  echo ""
+  echo "${B}4. Model${N} ${D}(Enter keeps NemoClaw's recommended model for this provider)${N}"
+  ask "   Model [recommended]: " ""
+  model="$REPLY"
+  if [ -n "$model" ]; then export NEMOCLAW_MODEL="$model"; fi
+
+  echo ""
+  echo "Setting up ${B}${agent}${N} with ${B}${provider}${N}${model:+ / ${model}}. Full log: ${LOG}"
+  echo ""
+  if run_onboard "$agent" "$provider" guided; then
+    trap - INT
+    print_ready
+    return 0
+  fi
+  trap - INT
+  echo ""
+  echo "${R}${B}Onboarding failed.${N} Last lines of the log (${LOG}):"
+  tail -n 25 "$LOG" | sed 's/^/  /'
+  echo ""
+  echo "Run ${B}nemoclaw-firstrun${N} to try again, or ${B}nemoclaw onboard${N} for the full wizard."
+  return 1
+}
+
+case "${1:-guided}" in
+  auto) auto ;;
+  guided) guided ;;
+  status) status ;;
+  *) echo "usage: nemoclaw-firstrun [guided|auto|status]" >&2; exit 2 ;;
+esac

@@ -62,20 +62,27 @@ RUN bash /usr/local/lib/install-nemoclaw.sh && rm -rf /root/.npm /tmp/*
 # ── Configuration ──
 # HOME in the volume: NemoClaw, OpenShell and agent state persist across upgrades.
 ENV HOME=/nemoclaw-data/home
+# Node prints an ExperimentalWarning (SQLite) on every nemoclaw call otherwise.
+ENV NODE_NO_WARNINGS=1
 RUN mkdir -p /nemoclaw-data /var/log/supervisor
 
 COPY supervisord.conf /etc/supervisor/conf.d/supervisord.conf
 COPY ttyd-wrapper.sh /usr/bin/ttyd-wrapper.sh
+COPY auth-proxy.py render-events.py /usr/local/lib/nemoclaw-image/
+COPY nemoclaw-firstrun nemoclaw-terminal /usr/local/bin/
 COPY entrypoint.sh /entrypoint.sh
-RUN chmod +x /entrypoint.sh /usr/bin/ttyd-wrapper.sh
+RUN chmod +x /entrypoint.sh /usr/bin/ttyd-wrapper.sh \
+      /usr/local/bin/nemoclaw-firstrun /usr/local/bin/nemoclaw-terminal
 
 EXPOSE 7681
 
 VOLUME ["/nemoclaw-data"]
 
-# ttyd answers 401 when the login is on, 200 when off: both mean healthy.
+# Healthy when ttyd answers on its socket and the login proxy answers on the
+# port (401 with the login on, 200 with TTYD_AUTH=none).
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 \
-    CMD curl -so /dev/null -w '%{http_code}' http://localhost:${TTYD_PORT:-7681} | grep -qE '^(200|401)$' || exit 1
+    CMD curl -sf -o /dev/null --unix-socket /run/ttyd/ttyd.sock http://localhost/ \
+     && curl -so /dev/null -w '%{http_code}' http://localhost:${TTYD_PORT:-7681} | grep -qE '^(200|401)$' || exit 1
 
 STOPSIGNAL SIGTERM
 
