@@ -79,7 +79,7 @@ if [ ! -S /var/run/docker.sock ]; then
   echo "Usage:"
   echo "  docker run -d --network host \\"
   echo "    -v /var/run/docker.sock:/var/run/docker.sock \\"
-  echo "    -v nemoclaw-data:/nemoclaw-data \\"
+  echo "    -v /nemoclaw-data:/nemoclaw-data \\"
   echo "    --name nemoclaw shmayro/nemoclaw"
   echo ""
   echo "Web terminal is still available at http://localhost:7681"
@@ -88,12 +88,32 @@ else
   echo "Docker socket detected."
 fi
 
+# ── Sandbox files the host Docker must see ──
+# OpenShell runs each sandbox as a host container and bind-mounts files into
+# it (its supervisor binary, TLS client files, tokens) by the path they have
+# here, which the host Docker resolves on the host. So the data directory must
+# be mounted at the same path on both sides (-v /nemoclaw-data:/nemoclaw-data)
+# and the supervisor binary must live in it.
+mkdir -p "${NEMOCLAW_DATA}/bin"
+cmp -s /usr/local/bin/openshell-sandbox "${NEMOCLAW_OPENSHELL_SANDBOX_BIN}" \
+  || cp -f /usr/local/bin/openshell-sandbox "${NEMOCLAW_OPENSHELL_SANDBOX_BIN}"
+if [ -S /var/run/docker.sock ] && [ "$(nemoclaw-firstrun check-mount)" = mismatch ]; then
+  echo "============================================"
+  echo "WARNING: ${NEMOCLAW_DATA} is not mounted from the same path on the host."
+  echo "NemoClaw's sandboxes cannot start this way. Run the container with:"
+  echo "  -v /nemoclaw-data:/nemoclaw-data"
+  echo "(a host directory at the same path, instead of a named volume)."
+  echo "Moving from a named volume: see 'Your data' in the README."
+  echo "============================================"
+fi
+
 # ── First run ──
 # NEMOCLAW_AGENT or NEMOCLAW_PROVIDER set: onboard now from the container
 # env, in the background (docker logs show the progress). Otherwise the web
 # terminal walks the user through it on the first session.
 firstrun_status="$(nemoclaw-firstrun status)"
 if [ "${firstrun_status}" = onboarded ]; then
+  [ -S /var/run/docker.sock ] && nemoclaw-firstrun gateway &
   echo "============================================"
   echo "NemoClaw is ready: http://localhost:${TTYD_PORT:-7681}  (or: docker exec -it nemoclaw bash)"
   echo "  nemoclaw list                 # your sandboxes"
@@ -101,7 +121,12 @@ if [ "${firstrun_status}" = onboarded ]; then
   echo "============================================"
 elif [ -n "${NEMOCLAW_AGENT:-}${NEMOCLAW_PROVIDER:-}" ] && [ -S /var/run/docker.sock ]; then
   nemoclaw-firstrun auto &
-elif [ "${SKIP_ONBOARD:-}" != "1" ]; then
+else
+  # A gateway left by an unfinished onboarding is started again too.
+  [ -S /var/run/docker.sock ] && nemoclaw-firstrun gateway &
+fi
+if [ "${firstrun_status}" != onboarded ] && [ -z "${NEMOCLAW_AGENT:-}${NEMOCLAW_PROVIDER:-}" ] \
+  && [ "${SKIP_ONBOARD:-}" != "1" ]; then
   echo "============================================"
   echo "NemoClaw needs a first setup: open http://localhost:${TTYD_PORT:-7681}"
   echo "and answer a few questions (agent, provider, API key)."

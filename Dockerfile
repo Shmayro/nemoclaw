@@ -64,6 +64,10 @@ RUN bash /usr/local/lib/install-nemoclaw.sh && rm -rf /root/.npm /tmp/*
 ENV HOME=/nemoclaw-data/home
 # Node prints an ExperimentalWarning (SQLite) on every nemoclaw call otherwise.
 ENV NODE_NO_WARNINGS=1
+# Sandboxes are host containers: OpenShell mounts its supervisor binary into
+# them from the host, so it must sit in the data directory, which is mounted
+# at the same path on the host (the entrypoint copies it there).
+ENV NEMOCLAW_OPENSHELL_SANDBOX_BIN=/nemoclaw-data/bin/openshell-sandbox
 RUN mkdir -p /nemoclaw-data /var/log/supervisor
 
 COPY supervisord.conf /etc/supervisor/conf.d/supervisord.conf
