@@ -75,8 +75,24 @@ provider_from_env() {
   done
 }
 
+# Ollama on the Docker host (host networking: its loopback is ours). NemoClaw's
+# own Ollama provider installs and manages a local Ollama, which cannot work in
+# this container, so a running Ollama is used through NemoClaw's
+# OpenAI-compatible provider (Ollama serves that API under /v1).
+OLLAMA_URL="${NEMOCLAW_OLLAMA_URL:-http://127.0.0.1:11434}"
 ollama_up() {
-  curl -sf -m 2 http://127.0.0.1:11434/api/tags >/dev/null 2>&1
+  curl -sf -m 2 "${OLLAMA_URL}/api/tags" >/dev/null 2>&1
+}
+ollama_models() {
+  curl -sf -m 5 "${OLLAMA_URL}/api/tags" 2>/dev/null | python3 -I -c '
+import json, sys
+for model in json.load(sys.stdin).get("models", []):
+    print(model["name"])' 2>/dev/null
+}
+# use_ollama MODEL: route onboarding to the host Ollama.
+use_ollama() {
+  export NEMOCLAW_ENDPOINT_URL="${OLLAMA_URL}/v1" NEMOCLAW_MODEL="$1"
+  export COMPATIBLE_API_KEY="${COMPATIBLE_API_KEY:-ollama}"
 }
 
 # ok: /nemoclaw-data is mounted from /nemoclaw-data on the host, as sandboxes
@@ -170,6 +186,17 @@ auto() {
     echo "  GEMINI_API_KEY, or set NEMOCLAW_PROVIDER (ollama, custom, ...). Or onboard in the web terminal."
     echo failed >"$STATE_FILE"
     return 1
+  fi
+  if [ "$provider" = ollama ]; then
+    local model="${NEMOCLAW_MODEL:-$(ollama_models | head -1)}"
+    if [ -z "$model" ]; then
+      echo "First run: NEMOCLAW_PROVIDER=ollama but no Ollama with a model answers at ${OLLAMA_URL}."
+      echo "  Start Ollama on the host, pull a model (ollama pull <model>), then restart this container."
+      echo failed >"$STATE_FILE"
+      return 1
+    fi
+    use_ollama "$model"
+    provider=custom
   fi
   if ! wait_for_docker; then
     echo "First run: the Docker socket does not answer, onboarding skipped."
@@ -283,9 +310,9 @@ guided() {
   echo "   2) OpenRouter         key at https://openrouter.ai/keys"
   echo "   3) OpenAI             key at https://platform.openai.com/api-keys"
   local other=4 ollama_choice=""
-  if [ "${NEMOCLAW_IMAGE_OLLAMA:-0}" = 1 ] && ollama_up; then
+  if ollama_up; then
     ollama_choice=4 other=5
-    echo "   4) Ollama             running on this host, no key needed"
+    echo "   4) Ollama             running on this host (${OLLAMA_URL#http://}), no key needed"
   fi
   echo "   ${other}) Something else     Anthropic, Gemini, vLLM, any compatible endpoint: NemoClaw's full wizard"
   while :; do
@@ -305,6 +332,33 @@ guided() {
     esac
   done
 
+  if [ "$provider" = ollama ]; then
+    local models=()
+    mapfile -t models < <(ollama_models)
+    echo ""
+    echo "${B}3. Model${N} ${D}(installed in Ollama; agents need a model with tool calling)${N}"
+    if [ "${#models[@]}" -eq 0 ]; then
+      echo "   Ollama has no model yet. On the host: ${B}ollama pull qwen3:8b${N} (or another), then run nemoclaw-firstrun again."
+      echo skipped >"$STATE_FILE"
+      trap - INT
+      return 1
+    fi
+    local i
+    for i in "${!models[@]}"; do echo "   $((i + 1))) ${models[$i]}"; done
+    while :; do
+      ask "   Choose [1]: " 1
+      if [[ "$REPLY" =~ ^[0-9]+$ ]] && [ "$REPLY" -ge 1 ] && [ "$REPLY" -le "${#models[@]}" ]; then
+        model="${models[$((REPLY - 1))]}"
+        break
+      fi
+    done
+    use_ollama "$model"
+    echo ""
+    echo "Setting up ${B}${agent}${N} with ${B}Ollama${N} / ${model}. Full log: ${LOG}"
+    echo ""
+    provider=custom
+  fi
+
   keyvar="$(key_var "$provider")"
   if [ -n "$keyvar" ]; then
     echo ""
@@ -323,15 +377,18 @@ guided() {
     unset key
   fi
 
-  echo ""
-  echo "${B}4. Model${N} ${D}(Enter keeps NemoClaw's recommended model for this provider)${N}"
-  ask "   Model [recommended]: " ""
-  model="$REPLY"
-  if [ -n "$model" ]; then export NEMOCLAW_MODEL="$model"; fi
-
-  echo ""
-  echo "Setting up ${B}${agent}${N} with ${B}${provider}${N}${model:+ / ${model}}. Full log: ${LOG}"
-  echo ""
+  if [ "$provider" != custom ]; then
+    echo ""
+    echo "${B}4. Model${N} ${D}(Enter keeps NemoClaw's recommended model for this provider)${N}"
+    ask "   Model [recommended]: " ""
+    model="$REPLY"
+    if [ -n "$model" ]; then export NEMOCLAW_MODEL="$model"; fi
+    echo ""
+    local label
+    case "$provider" in build) label="NVIDIA Endpoints" ;; openrouter) label=OpenRouter ;; openai) label=OpenAI ;; *) label="$provider" ;; esac
+    echo "Setting up ${B}${agent}${N} with ${B}${label}${N}${model:+ / ${model}}. Full log: ${LOG}"
+    echo ""
+  fi
   if run_onboard "$agent" "$provider" guided; then
     trap - INT
     print_ready

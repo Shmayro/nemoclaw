@@ -9,17 +9,19 @@ services:
     volumes:
       # Gives this container root on the host: NemoClaw creates its sandboxes with the host Docker.
       - /var/run/docker.sock:/var/run/docker.sock
-      - nemoclaw-data:/nemoclaw-data
+      # Same path on the host: sandboxes are host containers that mount files from it.
+      - /nemoclaw-data:/nemoclaw-data
     environment:
       # Web-terminal login. Left empty, a password is generated on first start (see the logs).
       - TTYD_USER=${TTYD_USER:-}
       - TTYD_PASS=${TTYD_PASS:-}
-      # Optional: keys the `nemoclaw onboard` wizard picks up.
+      # Optional: onboard on first start without questions (with a key below).
+      - NEMOCLAW_AGENT=${NEMOCLAW_AGENT:-}
+      - NEMOCLAW_PROVIDER=${NEMOCLAW_PROVIDER:-}
+      - NEMOCLAW_MODEL=${NEMOCLAW_MODEL:-}
+      # Optional: keys the first run and `nemoclaw onboard` pick up.
       - NVIDIA_API_KEY=${NVIDIA_API_KEY:-}
       - OPENAI_API_KEY=${OPENAI_API_KEY:-}
       - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
       - OPENROUTER_API_KEY=${OPENROUTER_API_KEY:-}
       - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN:-}
-
-volumes:
-  nemoclaw-data:

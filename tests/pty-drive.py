@@ -6,7 +6,7 @@
 Each step waits (up to TIMEOUT seconds) until the output so far matches the
 EXPECT regex, then sends SEND (escapes such as \\n and \\x03 for Ctrl-C are
 understood). A step with an empty SEND only waits. After the last step the
-command gets TIMEOUT seconds to exit. The whole transcript is printed; the
+output is collected for up to 3 more seconds. The whole transcript is printed; the
 exit status is 1 when an expectation was not met.
 """
 
@@ -59,7 +59,9 @@ def main():
         output = output.decode(errors="replace")[match.end():].encode()
         if send:
             os.write(fd, send.encode().decode("unicode_escape").encode())
-    read_for(timeout)
+    # Collect what follows the last step briefly; an interactive shell would
+    # otherwise keep the terminal open until the timeout.
+    read_for(min(timeout, 3))
     sys.stdout.write(output.decode(errors="replace"))
     try:
         os.kill(pid, 9)
