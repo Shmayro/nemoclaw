@@ -1,213 +1,142 @@
-# NemoClaw Docker
+# NemoClaw in Docker
 
+**NVIDIA NemoClaw in one `docker run`: a web terminal with a login, the current NemoClaw CLI, rebuilt and tested every time NVIDIA ships a release.**
+
+[![Built from NemoClaw](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FShmayro%2Fnemoclaw%2Fbadges%2Fnemoclaw.json)](https://github.com/NVIDIA/NemoClaw/releases)
+[![Tested](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FShmayro%2Fnemoclaw%2Fbadges%2Ftested.json)](https://github.com/Shmayro/nemoclaw/actions/workflows/docker-publish.yml)
 [![Docker Pulls](https://img.shields.io/docker/pulls/shmayro/nemoclaw)](https://hub.docker.com/r/shmayro/nemoclaw)
-[![Docker Image Size](https://img.shields.io/docker/image-size/shmayro/nemoclaw/latest)](https://hub.docker.com/r/shmayro/nemoclaw)
+![Platforms](https://img.shields.io/badge/platforms-amd64%20%7C%20arm64-blue)
 
-Run [NVIDIA NemoClaw](https://github.com/NVIDIA/NemoClaw) with a single command. NemoClaw is an open-source AI agent framework that runs OpenClaw securely inside NVIDIA OpenShell with managed inference.
+[NemoClaw](https://github.com/NVIDIA/NemoClaw) is NVIDIA's open-source stack for running AI agents (OpenClaw, Hermes, LangChain Deep Agents) inside [OpenShell](https://github.com/NVIDIA/OpenShell) sandboxes, with guided onboarding, managed inference and network policy. This image gives you its CLI, OpenShell and a browser terminal, so you can set it up on any Docker host without installing Node.js or touching the host's packages.
 
-## Quick Start
+## Quick start
 
 ```bash
-docker run -d --network host \
+docker run -d --name nemoclaw --network host --restart unless-stopped \
   -v /var/run/docker.sock:/var/run/docker.sock \
   -v nemoclaw-data:/nemoclaw-data \
-  --name nemoclaw shmayro/nemoclaw
+  shmayro/nemoclaw
 ```
 
-Open [http://localhost:7681](http://localhost:7681) in your browser, then run:
+1. Get the generated web-terminal password (printed once, on first start):
+   ```bash
+   docker logs nemoclaw | grep -A3 "Web terminal login"
+   ```
+2. Open <http://localhost:7681>, log in as `nemoclaw` with that password.
+3. Run `nemoclaw onboard` and follow the wizard: pick an agent, an inference provider and a model. A free key from [build.nvidia.com](https://build.nvidia.com) is enough to start.
+
+Lost the password? `docker exec nemoclaw cat /nemoclaw-data/.ttyd-credentials`
+
+## Always current, always tested
+
+| Tag | What it is | When it changes |
+|-----|------------|-----------------|
+| `latest` | NemoClaw at NVIDIA's last-known-good release (what NVIDIA's own installer installs) | Within a day of a new NemoClaw release, and weekly for OS security updates |
+| `0.0.145` (one per NemoClaw version) | That NemoClaw release, pinned | Rebuilt weekly for OS security updates while it is the current release, then frozen once a newer NemoClaw release becomes `latest` |
+| `edge` | NemoClaw `main`, for trying fixes before they are released | Within a day of a change on `main` |
+
+Every tag is built for **amd64 and arm64**, and each architecture is smoke-tested natively before anything is published: the container starts and turns healthy, the web terminal asks for a login and accepts the generated one, the password survives a restart, `nemoclaw` and `openshell` answer, and `nemoclaw onboard` passes all its preflight checks against a real Docker daemon. If any check fails, nothing is published, the previous image stays in place and an issue is opened here.
+
+What is not tested automatically: a full onboarding with a live model key (it would create a sandbox and spend inference). That is checked by hand.
+
+## Official installer or this image?
+
+| | NVIDIA's installer (`curl \| bash`) | This image |
+|-|-----------------------------------|------------|
+| Installs on the host | Node.js, the NemoClaw CLI, OpenShell, shell profile changes | Nothing; everything is in the container |
+| Upgrade | Re-run the installer | `docker pull shmayro/nemoclaw && docker rm -f nemoclaw` then the same `docker run` |
+| Remove | `nemoclaw uninstall` | `docker rm -f nemoclaw` (plus `docker volume rm nemoclaw-data` to drop your state) |
+| Access | Your shell | Browser terminal with a login, or `docker exec -it nemoclaw bash` |
+| Platforms | Linux, macOS, WSL, DGX Spark/Station express installs | Linux Docker hosts, amd64 and arm64 |
+| GPU / local NIM | Supported | Not set up by this image; use the official installer for local GPU inference |
+| Support | NVIDIA ([Discussions](https://github.com/NVIDIA/NemoClaw/discussions), [Discord](https://discord.gg/XFpfPv9Uvx)) | Community image, issues [here](https://github.com/Shmayro/nemoclaw/issues) |
+
+Both run the same NemoClaw: this image installs it with NVIDIA's own installer code, pinned to the release NVIDIA marks as last known good. It is not an official NVIDIA image.
+
+## Agents and providers
+
+Everything `nemoclaw onboard` offers works from the web terminal:
+
+- **Agents:** OpenClaw (default), Hermes (`nemoclaw onboard --agent hermes`), LangChain Deep Agents Code (`--agent langchain-deepagents-code`).
+- **Inference providers:** NVIDIA Endpoints (free key at [build.nvidia.com](https://build.nvidia.com)), OpenAI, Anthropic, Google Gemini, OpenRouter, Ollama, vLLM, and any OpenAI- or Anthropic-compatible endpoint. See [Choose an inference provider](https://docs.nvidia.com/nemoclaw/latest/user-guide/openclaw/inference/learn-and-choose/choose-inference-provider).
+- **Messaging:** Telegram, Discord and Slack, offered during onboarding.
+
+Keys can be typed in the wizard, or passed to the container so the wizard finds them:
 
 ```bash
-nemoclaw onboard
-```
-
-## What's Inside
-
-| Component | Version | Purpose |
-|-----------|---------|---------|
-| Ubuntu | 24.04 | Base OS |
-| Docker CLI | Latest | Communicates with host Docker via mounted socket |
-| Node.js | 22.x LTS | NemoClaw runtime |
-| NemoClaw | Latest | AI agent framework |
-| ttyd | 1.7.7 | Web-based terminal |
-| Supervisor | Latest | Process manager |
-
-## Environment Variables
-
-| Variable | Description | Required |
-|----------|-------------|----------|
-| `NVIDIA_API_KEY` | NVIDIA NIM API key ([free](https://build.nvidia.com)) | No* |
-| `OPENROUTER_API_KEY` | OpenRouter API key ([free tier](https://openrouter.ai)) | No* |
-| `OPENAI_API_KEY` | OpenAI API key | No* |
-| `SKIP_ONBOARD` | Set to `1` to skip onboarding prompt | No |
-| `TTYD_USER` | Username for web terminal auth | No |
-| `TTYD_PASS` | Password for web terminal auth | No |
-| `TELEGRAM_BOT_TOKEN` | Telegram bot token from [@BotFather](https://t.me/BotFather) | No |
-| `SANDBOX_NAME` | Sandbox name for Telegram bridge (default: `my-assistant`) | No |
-| `ALLOWED_CHAT_IDS` | Comma-separated Telegram chat IDs to allow | No |
-
-*At least one API key is needed to use NemoClaw. You can provide it at runtime or configure it during onboarding.
-
-## Inference Providers
-
-| Provider | Env Var | Cost | Models |
-|----------|---------|------|--------|
-| **NVIDIA NIM** | `NVIDIA_API_KEY` | Free | Nemotron 3 Super 120B (recommended) |
-| **OpenRouter** | `OPENROUTER_API_KEY` | Free tier | Claude, GPT, Gemini, Llama, 300+ models |
-| **OpenAI** | `OPENAI_API_KEY` | Paid | GPT-4, GPT-3.5 |
-
-### Getting a Free NVIDIA API Key
-
-1. Go to [build.nvidia.com](https://build.nvidia.com)
-2. Sign in or create an account
-3. Generate an API key
-4. Pass it to the container: `-e NVIDIA_API_KEY=nvapi-xxx`
-
-## Usage Examples
-
-### With NVIDIA API (free, recommended)
-
-```bash
-docker run -d --network host \
+docker run -d --name nemoclaw --network host --restart unless-stopped \
   -v /var/run/docker.sock:/var/run/docker.sock \
-  -e NVIDIA_API_KEY=nvapi-xxx \
   -v nemoclaw-data:/nemoclaw-data \
-  --name nemoclaw shmayro/nemoclaw
+  -e NVIDIA_API_KEY=nvapi-... \
+  -e TELEGRAM_BOT_TOKEN=... \
+  shmayro/nemoclaw
 ```
 
-### With OpenRouter (Claude, GPT, Gemini, free models)
+Any environment variable NemoClaw documents (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `SLACK_BOT_TOKEN`, `DISCORD_BOT_TOKEN`, ...) reaches the web terminal the same way.
 
-```bash
-docker run -d --network host \
-  -v /var/run/docker.sock:/var/run/docker.sock \
-  -e OPENROUTER_API_KEY=sk-or-xxx \
-  -v nemoclaw-data:/nemoclaw-data \
-  --name nemoclaw shmayro/nemoclaw
-```
+## Security: read this before running it
 
-### With Web Terminal Authentication
+- **The Docker socket gives this container root on your host.** NemoClaw creates its sandboxes with the host's Docker, so the container needs `/var/run/docker.sock`, and anything that can use that socket can take over the machine. Run it only on a host you would give NemoClaw root on.
+- **The web terminal is a root shell in that container.** It therefore has a login by default: a random password generated on first start, printed once in the logs and kept in the data volume. Set `TTYD_USER` and `TTYD_PASS` to choose your own.
+- **Host networking** (`--network host`) is needed so NemoClaw reaches the OpenShell gateway on localhost; it also means port 7681 is open on every interface of the host. Do not expose it to the internet; put it behind a VPN or an authenticating reverse proxy if you need remote access.
+- `TTYD_AUTH=none` turns the login off. Use it only behind a proxy that authenticates for you.
+- **The login is visible to local users of the host.** ttyd receives it on its command line, so anyone who can log in to the host can read it with `ps`. On a shared host, put your own authenticating reverse proxy in front and set `TTYD_AUTH=none`, or restrict who can log in to the host. A proper fix is planned.
 
-```bash
-docker run -d --network host \
-  -v /var/run/docker.sock:/var/run/docker.sock \
-  -e NVIDIA_API_KEY=nvapi-xxx \
-  -e TTYD_USER=admin -e TTYD_PASS=mysecret \
-  -v nemoclaw-data:/nemoclaw-data \
-  --name nemoclaw shmayro/nemoclaw
-```
+## Settings
 
-### Using Docker Compose
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `TTYD_USER`, `TTYD_PASS` | generated | Web-terminal login. Unset: user `nemoclaw` with a generated password |
+| `TTYD_AUTH` | | `none` turns the login off (behind your own authenticating proxy only) |
+| `TTYD_PORT` | `7681` | Web-terminal port |
+| `SKIP_ONBOARD` | | `1` hides the "run nemoclaw onboard" reminder in the logs |
+| NemoClaw variables | | Inference and messaging keys, passed through to `nemoclaw onboard` (see above) |
 
-```bash
-git clone https://github.com/shmayro/nemoclaw.git
-cd nemoclaw
-echo "NVIDIA_API_KEY=nvapi-xxx" > .env
-docker compose up -d
-```
+## Your data
 
-## Access Methods
+The `nemoclaw-data` volume holds the container's home directory (`/nemoclaw-data/home`): NemoClaw credentials and sandbox registry, OpenShell gateway configuration, agent state, and the web-terminal password. The NemoClaw CLI itself lives in the image, so pulling a new image upgrades it while your state stays.
 
-| Method | How | Best For |
-|--------|-----|----------|
-| **Web terminal** | Open `http://localhost:7681` | Everyone — zero setup |
-| **Docker exec** | `docker exec -it nemoclaw bash` | Power users, scripting |
-
-## Persistence
-
-The `/nemoclaw-data` volume stores:
-- NemoClaw configuration and API keys
-- Onboarding state
-- Sandbox data
-
-Your data survives container restarts and upgrades.
-
-## Security
-
-- **Host networking** — The container uses `--network host` so NemoClaw's OpenShell gateway can communicate over localhost. This means ttyd is accessible on port 7681 of your host.
-- **Docker socket is mounted** — The container uses the host's Docker daemon via `/var/run/docker.sock`. This gives the container access to manage Docker on the host. Only run on trusted machines.
-- **Web terminal is unauthenticated by default** — Set `TTYD_USER` and `TTYD_PASS` to enable basic auth.
-- **Do not expose port 7681 to the internet without authentication.**
+Upgrading from the March 2026 image: your existing volume is migrated on first start (state moved into `/nemoclaw-data/home`, the old CLI copy removed). Sandboxes created with the old NemoClaw may need `nemoclaw <name> rebuild` or a new `nemoclaw onboard`.
 
 ## Requirements
 
-| Resource | Minimum | Recommended |
-|----------|---------|-------------|
+| | Minimum | Recommended |
+|-|---------|-------------|
+| Host | Linux with Docker 24+ | |
+| CPU | amd64 or arm64, 4 cores | 8 cores |
 | RAM | 8 GB | 16 GB |
-| Disk | 25 GB | 40 GB |
-| CPU | amd64 | amd64 |
-| Docker | Host Docker socket | Host Docker socket |
+| Disk | 25 GB free | 40 GB |
 
-## Telegram Bot
-
-Connect NemoClaw to Telegram so you can chat with your AI agent from your phone.
-
-### Setup
-
-1. Open Telegram and message [@BotFather](https://t.me/BotFather) with `/newbot`
-2. Follow the prompts to create your bot and get a token
-3. Add the token to your `.env` file or pass it as an env var:
+## Docker Compose
 
 ```bash
-docker run -d --network host \
-  -v /var/run/docker.sock:/var/run/docker.sock \
-  -e NVIDIA_API_KEY=nvapi-xxx \
-  -e TELEGRAM_BOT_TOKEN=your-bot-token \
-  -v nemoclaw-data:/nemoclaw-data \
-  --name nemoclaw shmayro/nemoclaw
+git clone https://github.com/Shmayro/nemoclaw.git && cd nemoclaw
+docker compose up -d
+docker compose logs | grep -A3 "Web terminal login"
 ```
 
-4. Connect to the web terminal at `http://localhost:7681` and run:
+## Useful commands
 
 ```bash
-nemoclaw onboard                    # First time only
-export TELEGRAM_BOT_TOKEN=your-bot-token
-export NVIDIA_API_KEY=nvapi-xxx
-export SANDBOX_NAME=my-assistant
-nemoclaw start
+nemoclaw onboard                  # set up an agent, provider and sandbox
+nemoclaw list                     # your sandboxes
+nemoclaw <name> connect           # shell into a sandbox
+nemoclaw <name> status            # health of one sandbox
+nemoclaw <name> logs --follow     # sandbox logs
+nemoclaw help                     # everything else
 ```
 
-5. Message your bot on Telegram — it responds via the NemoClaw agent!
+Full reference: [NemoClaw CLI commands](https://docs.nvidia.com/nemoclaw/latest/user-guide/openclaw/reference/commands).
 
-### Telegram Environment Variables
-
-| Variable | Description | Required |
-|----------|-------------|----------|
-| `TELEGRAM_BOT_TOKEN` | Bot token from @BotFather | Yes |
-| `SANDBOX_NAME` | Sandbox to route messages to (default: `my-assistant`) | No |
-| `ALLOWED_CHAT_IDS` | Comma-separated Telegram chat IDs to allow | No |
-
-### Stop the Bridge
+## Build it yourself
 
 ```bash
-nemoclaw stop
+docker build -t nemoclaw .                                 # NVIDIA's last-known-good release
+docker build --build-arg NEMOCLAW_REF=v0.0.145 -t nemoclaw .   # a given release
+docker build --build-arg NEMOCLAW_REF=main -t nemoclaw .       # NemoClaw main
+tests/smoke.sh nemoclaw                                   # the same smoke test CI runs
 ```
-
-## NemoClaw Commands
-
-Once inside the container:
-
-```bash
-nemoclaw onboard                    # Initial setup wizard
-nemoclaw my-assistant connect       # Open sandbox shell
-nemoclaw start                      # Start Telegram bridge
-nemoclaw stop                       # Stop services
-nemoclaw status                     # Check service status
-openclaw tui                        # Interactive chat
-openclaw agent --agent main -m "hello"  # CLI message
-openshell term                      # Monitoring TUI
-```
-
-## Building from Source
-
-```bash
-git clone https://github.com/shmayro/nemoclaw.git
-cd nemoclaw
-docker build -t shmayro/nemoclaw .
-```
-
-## Contributing
-
-Contributions welcome! Please open an issue or PR.
 
 ## License
 
-MIT
+MIT for this repository. NemoClaw is Apache 2.0, (c) NVIDIA.

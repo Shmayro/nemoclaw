@@ -4,20 +4,22 @@ services:
     image: shmayro/nemoclaw
     build: .
     restart: unless-stopped
+    # Needed so NemoClaw reaches the OpenShell gateway on localhost.
     network_mode: host
     volumes:
+      # Gives this container root on the host: NemoClaw creates its sandboxes with the host Docker.
       - /var/run/docker.sock:/var/run/docker.sock
       - nemoclaw-data:/nemoclaw-data
     environment:
-      - NVIDIA_API_KEY=${NVIDIA_API_KEY:-}
-      - OPENROUTER_API_KEY=${OPENROUTER_API_KEY:-}
-      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
-      - SKIP_ONBOARD=${SKIP_ONBOARD:-}
+      # Web-terminal login. Left empty, a password is generated on first start (see the logs).
       - TTYD_USER=${TTYD_USER:-}
       - TTYD_PASS=${TTYD_PASS:-}
+      # Optional: keys the `nemoclaw onboard` wizard picks up.
+      - NVIDIA_API_KEY=${NVIDIA_API_KEY:-}
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
+      - OPENROUTER_API_KEY=${OPENROUTER_API_KEY:-}
       - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN:-}
-      - SANDBOX_NAME=${SANDBOX_NAME:-my-assistant}
-      - ALLOWED_CHAT_IDS=${ALLOWED_CHAT_IDS:-}
 
 volumes:
   nemoclaw-data:
