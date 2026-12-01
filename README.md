@@ -99,7 +99,7 @@ Keys can be typed in the terminal (hidden), or passed to the container. Any envi
 
 - **The Docker socket gives this container root on your host.** NemoClaw creates its sandboxes with the host's Docker, so the container needs `/var/run/docker.sock`, and anything that can use that socket can take over the machine. Run it only on a host you would give NemoClaw root on.
 - **The web terminal is a root shell in that container.** It therefore has a login by default: a random password generated on first start, printed once in the logs and kept in the data directory. Set `TTYD_USER` and `TTYD_PASS` to choose your own. The login is checked by a small proxy in the image; the terminal itself listens only on a socket inside the container, so the password never appears on a command line (`ps` on the host does not show it).
-- **Host networking** (`--network host`) is needed so NemoClaw reaches the OpenShell gateway on localhost; it also means ports 7681 (terminal) and 7682 (agent dashboard) are open on every interface of the host, both behind the login. Do not expose it to the internet; put it behind a VPN or an authenticating reverse proxy if you need remote access.
+- **Host networking** (`--network host`) is needed so NemoClaw reaches the OpenShell gateway on localhost; it also means ports 7681 (terminal) and 7682 and up (one per agent dashboard) are open on every interface of the host, all behind the login. Do not expose it to the internet; put it behind a VPN or an authenticating reverse proxy if you need remote access.
 - `TTYD_AUTH=none` turns the login off. Use it only behind a proxy that authenticates for you.
 - **`/nemoclaw-data` on the host holds your keys and agent state.** It is created by Docker, owned by root; keep it that way.
 
@@ -114,7 +114,7 @@ Keys can be typed in the terminal (hidden), or passed to the container. Any envi
 | `NEMOCLAW_PROVIDER`, `NEMOCLAW_MODEL` | from the key | Provider and model for that start: `build` (NVIDIA), `openrouter`, `openai`, `anthropic`, `gemini`, `ollama` |
 | `NEMOCLAW_SANDBOX_NAME` | `my-assistant` | Name of the first sandbox |
 | `NEMOCLAW_OLLAMA_URL` | `http://127.0.0.1:11434` | Where the first run looks for Ollama |
-| `DASHBOARD_PORT` | `7682` (terminal port + 1) | Port serving the agent's dashboard behind the login |
+| `DASHBOARD_PORT` | `7682` (terminal port + 1) | First dashboard port behind the login; each further sandbox takes the next one |
 | `NEMOCLAW_DASHBOARDS` | | `off` turns the dashboard ports off |
 | `NEMOCLAW_HOST` | this host's LAN address | Host name used in the printed dashboard link |
 | `SKIP_ONBOARD` | | `1` hides the first-setup reminder in the logs |
