@@ -127,7 +127,7 @@ LOGIN_PAGE = """<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <title>NemoClaw · log in</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2376b900'/%3E%3Cpath d='M9 22V10l14 12V10' stroke='%23fff' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 48 48%22%3E%3Cdefs%3E%3ClinearGradient id=%22g%22 x1=%220%22 y1=%220%22 x2=%221%22 y2=%221%22%3E%3Cstop offset=%220%22 stop-color=%22%23a8e83a%22/%3E%3Cstop offset=%221%22 stop-color=%22%234f8a00%22/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width=%2248%22 height=%2248%22 rx=%2213%22 fill=%22url%28%23g%29%22/%3E%3Cg fill=%22%23fff%22%3E%3Cpath d=%22M23 10 C21 20 11 27 6 36 C16 27 25 21 27.5 10.5 Z%22/%3E%3Cpath d=%22M31 7 C29 17 19 32 14 41 C24 32 33 18 35.5 7.5 Z%22/%3E%3Cpath d=%22M39 10 C37 20 27 27 22 36 C32 27 41 21 43.5 10.5 Z%22/%3E%3C/g%3E%3C/svg%3E">
 <style>
 :root {{ --bg: #eef1f4; --bg2: #e2e8ee; --card: rgba(255,255,255,.86); --text: #15191d;
   --muted: #5b646e; --line: #d3d9df; --field: #fff; --accent: #76b900; --accent-strong: #5f9600;
@@ -149,8 +149,9 @@ main.shake {{ animation: shake .35s ease-in-out; }}
 @keyframes shake {{ 20%, 60% {{ transform: translateX(-6px); }} 40%, 80% {{ transform: translateX(6px); }} }}
 @media (prefers-reduced-motion: reduce) {{ main.shake {{ animation: none; }} }}
 .brand {{ display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }}
-.mark {{ width: 40px; height: 40px; border-radius: 11px; background: var(--accent); display: grid;
-  place-items: center; flex: none; box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 40%, transparent); }}
+.mark {{ width: 46px; height: 46px; flex: none; border-radius: 13px;
+  box-shadow: 0 8px 22px color-mix(in srgb, var(--accent) 45%, transparent); }}
+.mark svg {{ display: block; width: 100%; height: 100%; }}
 .brand h1 {{ margin: 0; font-size: 1.2rem; line-height: 1.2; }}
 .brand .host {{ color: var(--muted); font-size: .85rem; }}
 .lead {{ margin: 0 0 18px; color: var(--muted); font-size: .92rem; }}
@@ -189,7 +190,7 @@ footer a {{ color: inherit; }}
 <body>
 <main id="card"{shake}>
   <div class="brand">
-    <div class="mark" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 32 32"><path d="M9 23V9l14 14V9" stroke="currentColor" stroke-width="3.2" fill="none" stroke-linecap="round" stroke-linejoin="round" style="color:var(--accent-text)"/></svg></div>
+    <div class="mark" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a8e83a"/><stop offset="1" stop-color="#4f8a00"/></linearGradient></defs><rect width="48" height="48" rx="13" fill="url(#g)"/><g fill="#fff"><path d="M23 10 C21 20 11 27 6 36 C16 27 25 21 27.5 10.5 Z"/><path d="M31 7 C29 17 19 32 14 41 C24 32 33 18 35.5 7.5 Z"/><path d="M39 10 C37 20 27 27 22 36 C32 27 41 21 43.5 10.5 Z"/></g></svg></div>
     <div><h1>NemoClaw</h1><div class="host">{host}</div></div>
   </div>
   <p class="lead">One login for the web terminal and your agents' dashboards.</p>
@@ -217,7 +218,7 @@ footer a {{ color: inherit; }}
     <p>Set your own with <code>-e TTYD_PASS=...</code> and recreate the container.</p>
   </details>
 </main>
-<footer>{version}<a href="https://github.com/Shmayro/nemoclaw" target="_blank" rel="noopener">shmayro/nemoclaw</a> · community image, not an official NVIDIA product</footer>
+<footer>{version}<a href="https://github.com/Shmayro/nemoclaw" target="_blank" rel="noopener">shmayro/nemoclaw</a></footer>
 <script>
 document.getElementById("hash").value = location.hash;
 const pw = document.getElementById("password"), eye = document.getElementById("eye");
