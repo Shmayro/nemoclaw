@@ -1,0 +1,6 @@
+<?xml version="1.0"?>
+<CommunityApplications>
+  <Profile>NemoClaw in Docker: NVIDIA NemoClaw (AI agents such as OpenClaw, Hermes and LangChain Deep Agents in OpenShell sandboxes) in one container, with a web terminal behind a generated login. The image is rebuilt and smoke-tested on amd64 and arm64 every time NemoClaw ships a release. Template: templates/unraid/nemoclaw.xml. Support: GitHub issues at https://github.com/Shmayro/nemoclaw/issues. Community project, not affiliated with NVIDIA.</Profile>
+  <Icon>https://raw.githubusercontent.com/Shmayro/nemoclaw/main/templates/nemoclaw.png</Icon>
+  <WebPage>https://github.com/Shmayro/nemoclaw</WebPage>
+</CommunityApplications>
