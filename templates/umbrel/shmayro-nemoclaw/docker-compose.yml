@@ -1,10 +1,14 @@
 version: "3.7"
 
+# The image tag and umbrel-app.yml version are bumped by the publish workflow
+# after each fully passing release, then this folder is synced to
+# https://github.com/Shmayro/umbrel-apps.
+
 services:
   # Host networking, no app_proxy: NemoClaw reaches its OpenShell gateway on
   # localhost, and the image has its own login page on port 7681.
   web:
-    image: shmayro/nemoclaw:latest
+    image: shmayro/nemoclaw:0.0.145
     network_mode: host
     restart: on-failure
     stop_grace_period: 1m
