@@ -127,17 +127,20 @@ wait_for_docker() {
   return 1
 }
 
-# The address browsers use for the agent dashboard, served by auth-proxy.py
-# on DASHBOARD_PORT. NemoClaw's dashboard only accepts the origins recorded at
-# onboarding (CHAT_UI_URL), so it is set before onboarding. Host: NEMOCLAW_HOST
-# if set, else this host's LAN address (host networking).
-dashboard_origin() {
-  local port="${DASHBOARD_PORT:-$(( ${TTYD_PORT:-7681} + 1 ))}" host="${NEMOCLAW_HOST:-}"
-  [ "$port" = off ] && return 0
-  if [ -z "$host" ]; then
-    host="$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for (i = 1; i < NF; i++) if ($i == "src") { print $(i + 1); exit }}')"
-  fi
-  echo "http://${host:-localhost}:${port}"
+# The browser link to a sandbox's dashboard, served by auth-proxy.py behind
+# the login on DASHBOARD_PORT + (dashboardPort - 18789). Host: NEMOCLAW_HOST if
+# set, else this host's LAN address (host networking). The token fragment from
+# `nemoclaw <name> dashboard-url` is kept.
+dashboard_link() {
+  local name="$1" url host port
+  [ "${NEMOCLAW_DASHBOARDS:-}" = off ] && return 0
+  url="$(nemoclaw "$name" dashboard-url --quiet 2>/dev/null | tail -1)"
+  port="$(printf '%s' "$url" | sed -nE 's#^https?://[^/:]+:([0-9]+).*#\1#p')"
+  [ -n "$port" ] || return 0
+  host="${NEMOCLAW_HOST:-$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for (i = 1; i < NF; i++) if ($i == "src") { print $(i + 1); exit }}')}"
+  printf 'http://%s:%s/%s\n' "${host:-localhost}" \
+    "$(( ${DASHBOARD_PORT:-$(( ${TTYD_PORT:-7681} + 1 ))} + port - 18789 ))" \
+    "$(printf '%s' "$url" | sed -nE 's@^https?://[^/]+/?@@p')"
 }
 
 # Reads `nemoclaw onboard --events=jsonl` on stdin and prints the steps.
@@ -155,9 +158,6 @@ run_onboard() {
     echo "=== $(date -u +%FT%TZ) nemoclaw onboard (${mode}): agent=${agent} provider=${provider} model=${NEMOCLAW_MODEL:-default}"
   } >>"$LOG"
   export NEMOCLAW_AGENT="$agent" NEMOCLAW_PROVIDER="$provider"
-  if [ -z "${CHAT_UI_URL:-}" ] && [ -n "$(dashboard_origin)" ]; then
-    export CHAT_UI_URL="$(dashboard_origin)"
-  fi
   if [ "$mode" = guided ]; then
     nemoclaw onboard --non-interactive --yes-i-accept-third-party-software \
       --agent "$agent" --events=jsonl 9>&- 2>>"$LOG" | render_events "$result_file"
@@ -196,7 +196,7 @@ print_ready() {
   echo ""
   echo "  ${B}Chat with it here:${N}   nemoclaw launch ${name}      (exit to come back)"
   if [ "$agent" != langchain-deepagents-code ]; then
-    url="$(nemoclaw "$name" dashboard-url --quiet 2>/dev/null | tail -1)"
+    url="$(dashboard_link "$name")"
     if [ -n "$url" ]; then
       echo "  ${B}Or in your browser:${N}  ${url}"
       echo "                       ${D}same login as this terminal; the link holds the dashboard's key, keep it private${N}"
@@ -295,10 +295,31 @@ Promise.resolve(onboard.startGatewayForRecovery({
   process.exit(2);
 });' 2>&1 | { grep -v -E '\[2/8\]|^\s*─+\s*$|^\s*$' || true; }); then
     echo "OpenShell gateway started."
+    restore_forwards
   else
     echo "WARNING: the OpenShell gateway did not start. In the web terminal: nemoclaw onboard"
     return 1
   fi
+}
+
+# NemoClaw's host-side forwards (dashboards, APIs) are processes of this
+# container too: once the gateway is back and each sandbox is Ready, ask
+# NemoClaw to restore them.
+restore_forwards() {
+  local name i
+  for name in $(python3 -I -c '
+import json, sys
+print(" ".join(json.load(open(sys.argv[1])).get("sandboxes") or {}))' "$SANDBOXES" 2>/dev/null); do
+    for i in $(seq 1 24); do
+      openshell sandbox get "$name" 2>/dev/null | grep -q 'Phase: Ready' && break
+      sleep 5
+    done
+    if nemoclaw "$name" recover >/dev/null 2>&1; then
+      echo "Sandbox '${name}': reconnected."
+    else
+      echo "Sandbox '${name}': not reconnected yet; in the web terminal: nemoclaw ${name} recover"
+    fi
+  done
 }
 
 ask() { # ask PROMPT DEFAULT -> REPLY
@@ -364,7 +385,6 @@ guided() {
         echo skipped >"$STATE_FILE"
         trap - INT
         exec 9>&-
-        [ -z "${CHAT_UI_URL:-}" ] && [ -n "$(dashboard_origin)" ] && export CHAT_UI_URL="$(dashboard_origin)"
         nemoclaw onboard --agent "$agent"
         onboarded && { echo done >"$STATE_FILE"; print_ready; }
         return 0 ;;
@@ -449,8 +469,12 @@ case "${1:-guided}" in
   check-mount) check_mount ;;
   gateway) gateway ;;
   hint)
-    read -r name _ <<<"$(default_sandbox)"
-    echo "Chat with your agent: ${B}nemoclaw launch ${name:-<name>}${N} · dashboard link: nemoclaw ${name:-<name>} dashboard-url"
+    read -r name agent <<<"$(default_sandbox)"
+    echo "Chat with your agent: ${B}nemoclaw launch ${name:-<name>}${N}"
+    if [ "$agent" != langchain-deepagents-code ]; then
+      link="$(dashboard_link "$name")"
+      [ -n "$link" ] && echo "Its dashboard (keep the link private): ${link}"
+    fi
     ;;
-  *) echo "usage: nemoclaw-firstrun [guided|auto|status|check-mount|gateway]" >&2; exit 2 ;;
+  *) echo "usage: nemoclaw-firstrun [guided|auto|status|check-mount|gateway|hint]" >&2; exit 2 ;;
 esac

@@ -32,9 +32,9 @@ Lost the password? `docker exec nemoclaw cat /nemoclaw-data/.ttyd-credentials`
 When the sandbox is ready, the terminal shows two ways to use your agent and offers to start the first one:
 
 - **Chat in the terminal:** `nemoclaw launch my-assistant` (answer `Y` at the end of the first run and it starts by itself). Type `exit` to come back to the shell.
-- **Open its dashboard in your browser** (OpenClaw and Hermes): the terminal prints a link such as `http://192.168.1.18:7682/#token=...`. Port 7682 asks for the same login as the terminal; the link carries the dashboard's own key, so keep it private. Get it again any time with `nemoclaw my-assistant dashboard-url`.
+- **Open its dashboard in your browser** (OpenClaw and Hermes): the terminal prints a link such as `http://192.168.1.18:7682/#token=...`. Port 7682 asks for the same login as the terminal; the link carries the dashboard's own key, so keep it private. Get it again any time with `nemoclaw-firstrun hint`.
 
-The dashboard address is fixed when the sandbox is created, using this host's LAN address. If you reach the host by another name, set `NEMOCLAW_HOST` (for example `-e NEMOCLAW_HOST=nas.local`) before the first run. Every later web-terminal session starts with a one-line reminder of both commands.
+The link uses this host's LAN address; set `NEMOCLAW_HOST` (for example `-e NEMOCLAW_HOST=nas.local`) if you reach it by another name. A second sandbox's dashboard is on 7683, and so on. Every later web-terminal session starts with a one-line reminder of both commands.
 
 ### Or skip the questions
 
@@ -115,7 +115,7 @@ Keys can be typed in the terminal (hidden), or passed to the container. Any envi
 | `NEMOCLAW_SANDBOX_NAME` | `my-assistant` | Name of the first sandbox |
 | `NEMOCLAW_OLLAMA_URL` | `http://127.0.0.1:11434` | Where the first run looks for Ollama |
 | `DASHBOARD_PORT` | `7682` (terminal port + 1) | Port serving the agent's dashboard behind the login; `off` to disable |
-| `NEMOCLAW_HOST` | this host's LAN address | Host name used in the dashboard link (fixed when a sandbox is created) |
+| `NEMOCLAW_HOST` | this host's LAN address | Host name used in the printed dashboard link |
 | `SKIP_ONBOARD` | | `1` hides the first-setup reminder in the logs |
 | NemoClaw variables | | Inference and messaging keys, passed through to onboarding (see above) |
 

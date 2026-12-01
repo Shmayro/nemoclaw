@@ -11,15 +11,23 @@ Every request is checked: a request that is not a WebSocket upgrade is sent
 with `Connection: close`, so a keep-alive connection (from a reverse proxy
 that pools connections, for instance) never carries an unchecked request.
 
-The agent dashboard (OpenClaw, Hermes) is forwarded by NemoClaw to the
-host's loopback only. DASHBOARD_PORT (default TTYD_PORT + 1) serves it to the
-network behind the same login, forwarding to the default sandbox's dashboard
-port, read from NemoClaw's registry for each connection.
+Agent dashboards (OpenClaw, Hermes): NemoClaw forwards each sandbox's
+dashboard to the host's loopback only (127.0.0.1:<dashboardPort>, 18789 for
+the first), and the dashboard accepts only loopback origins unless told
+otherwise at onboarding. This proxy serves each one on DASHBOARD_PORT +
+(dashboardPort - 18789), 7682 for the first, behind the same login. It
+presents each request as a local one (Host and Origin rewritten to the
+loopback address), after checking that the browser's Origin, when sent, is
+this proxy's own address: another site cannot drive the dashboard with the
+login a browser has cached. The dashboard's own token is still required.
+It must not listen on the dashboard port itself: NemoClaw refuses to restore
+its forward while anything else holds that port. The registry is re-read
+every few seconds as sandboxes come and go.
 
 Environment: TTYD_PORT (default 7681), TTYD_AUTH=none (no login),
 TTYD_SOCKET (default /run/ttyd/ttyd.sock), TTYD_CREDENTIAL_FILE (default
 /run/ttyd-credential, "user:pass", written by the entrypoint),
-DASHBOARD_PORT (default TTYD_PORT + 1, "off" to disable).
+DASHBOARD_PORT (default TTYD_PORT + 1), NEMOCLAW_DASHBOARDS=off (serve none).
 """
 
 import asyncio
@@ -28,12 +36,15 @@ import hmac
 import json
 import os
 import sys
+from urllib.parse import urlsplit
 
 PORT = int(os.environ.get("TTYD_PORT", "7681"))
 SOCKET = os.environ.get("TTYD_SOCKET", "/run/ttyd/ttyd.sock")
 CREDENTIAL_FILE = os.environ.get("TTYD_CREDENTIAL_FILE", "/run/ttyd-credential")
 AUTH_OFF = os.environ.get("TTYD_AUTH", "") == "none"
-DASHBOARD_PORT = os.environ.get("DASHBOARD_PORT", "") or str(PORT + 1)
+DASHBOARDS_OFF = os.environ.get("NEMOCLAW_DASHBOARDS", "") == "off"
+DASHBOARD_PORT = int(os.environ.get("DASHBOARD_PORT", "") or PORT + 1)
+FIRST_DASHBOARD = 18789
 SANDBOXES = os.path.join(os.environ.get("HOME", "/nemoclaw-data/home"), ".nemoclaw", "sandboxes.json")
 MAX_HEADER = 32 * 1024
 HEADER_TIMEOUT = 30
@@ -64,25 +75,58 @@ async def open_terminal():
         return None, "The web terminal is starting up."
 
 
-async def open_dashboard():
-    """Connect to the default sandbox's dashboard forward on loopback."""
+def dashboard_opener(port):
+    async def open_dashboard():
+        try:
+            return await asyncio.open_connection("127.0.0.1", port), None
+        except OSError:
+            return None, (
+                "The agent dashboard does not answer. In the web terminal: "
+                "nemoclaw <name> status, then nemoclaw <name> recover."
+            )
+
+    return open_dashboard
+
+
+def wanted_dashboards():
+    """{public port: dashboard port} for every sandbox with a dashboard."""
     try:
         with open(SANDBOXES) as f:
-            registry = json.load(f)
-        sandboxes = registry.get("sandboxes") or {}
-        name = registry.get("defaultSandbox") or next(iter(sandboxes), None)
-        port = (sandboxes.get(name) or {}).get("dashboardPort")
+            sandboxes = json.load(f).get("sandboxes") or {}
     except (OSError, ValueError, AttributeError):
-        port = None
-    if not port:
-        return None, "No agent dashboard yet: finish the first run in the web terminal."
-    try:
-        return await asyncio.open_connection("127.0.0.1", int(port)), None
-    except OSError:
-        return None, (
-            "The agent dashboard does not answer. In the web terminal: "
-            "nemoclaw <name> status, then nemoclaw <name> recover."
-        )
+        return {}
+    wanted = {}
+    for entry in sandboxes.values():
+        port = (entry or {}).get("dashboardPort")
+        if isinstance(port, int) and FIRST_DASHBOARD <= port < FIRST_DASHBOARD + 100:
+            wanted[DASHBOARD_PORT + port - FIRST_DASHBOARD] = port
+    return wanted
+
+
+async def serve_dashboards():
+    servers = {}
+    while True:
+        wanted = wanted_dashboards()
+        for public in list(servers):
+            if wanted.get(public) != servers[public][1]:
+                servers.pop(public)[0].close()
+        for public, port in wanted.items():
+            if public in servers:
+                continue
+            opener = dashboard_opener(port)
+            try:
+                server = await asyncio.start_server(
+                    lambda r, w, o=opener, p=port: handle(r, w, o, p),
+                    host=None,
+                    port=public,
+                    limit=MAX_HEADER,
+                )
+            except OSError as error:
+                print(f"Agent dashboard: port {public} unavailable ({error}), retrying", flush=True)
+                continue
+            servers[public] = (server, port)
+            print(f"Agent dashboard on port {public}: {MODE}", flush=True)
+        await asyncio.sleep(5)
 
 
 def load_expected():
@@ -96,6 +140,7 @@ def load_expected():
 
 
 EXPECTED = load_expected()
+MODE = "no login (TTYD_AUTH=none)" if EXPECTED is None else "login required"
 
 
 def authorized(headers):
@@ -107,8 +152,26 @@ def authorized(headers):
     return False
 
 
-def rewrite(head):
-    """Parse the request head; return (headers, new head bytes) or None."""
+FORBIDDEN = (
+    b"HTTP/1.1 403 Forbidden\r\nContent-Type: text/plain\r\nContent-Length: 29\r\n"
+    b"Connection: close\r\n\r\nCross-origin request refused\n"
+)
+
+
+def same_origin(headers):
+    """True when the request sends no Origin, or the Origin is this server."""
+    values = dict(headers)
+    origin, host = values.get(b"origin"), values.get(b"host")
+    if origin is None:
+        return True
+    return host is not None and urlsplit(origin.decode("latin-1")).netloc.encode("latin-1") == host
+
+
+def rewrite(head, local_port=None):
+    """Parse the request head; return (headers, new head bytes) or None.
+
+    local_port: present the request to a loopback dashboard on that port.
+    """
     lines = head.split(b"\r\n")
     request_line, raw_headers = lines[0], lines[1:]
     if len(request_line.split(b" ")) != 3:
@@ -131,6 +194,10 @@ def rewrite(head):
             continue
         if not upgrade and name in (b"connection", b"keep-alive", b"proxy-connection"):
             continue
+        if local_port and name == b"host":
+            line = b"Host: 127.0.0.1:%d" % local_port
+        elif local_port and name == b"origin":
+            line = b"Origin: http://127.0.0.1:%d" % local_port
         out.append(line)
     if not upgrade:
         out.append(b"Connection: close")
@@ -154,7 +221,7 @@ async def pipe(reader, writer):
             pass
 
 
-async def handle(client_reader, client_writer, open_upstream):
+async def handle(client_reader, client_writer, open_upstream, local_port=None):
     try:
         try:
             head = await asyncio.wait_for(
@@ -162,7 +229,7 @@ async def handle(client_reader, client_writer, open_upstream):
             )
         except (asyncio.IncompleteReadError, asyncio.LimitOverrunError, asyncio.TimeoutError):
             return
-        parsed = rewrite(head[:-4])
+        parsed = rewrite(head[:-4], local_port)
         if parsed is None:
             client_writer.write(BAD_REQUEST)
             await client_writer.drain()
@@ -170,6 +237,10 @@ async def handle(client_reader, client_writer, open_upstream):
         headers, new_head = parsed
         if not authorized(headers):
             client_writer.write(UNAUTHORIZED)
+            await client_writer.drain()
+            return
+        if local_port and not same_origin(headers):
+            client_writer.write(FORBIDDEN)
             await client_writer.drain()
             return
         upstream, error = await open_upstream()
@@ -201,24 +272,14 @@ async def handle(client_reader, client_writer, open_upstream):
 
 
 async def main():
-    servers = [
-        await asyncio.start_server(
-            lambda r, w: handle(r, w, open_terminal), host=None, port=PORT, limit=MAX_HEADER
-        )
-    ]
-    mode = "no login (TTYD_AUTH=none)" if EXPECTED is None else "login required"
-    print(f"Web terminal on port {PORT}: {mode}", flush=True)
-    if DASHBOARD_PORT != "off":
-        servers.append(
-            await asyncio.start_server(
-                lambda r, w: handle(r, w, open_dashboard),
-                host=None,
-                port=int(DASHBOARD_PORT),
-                limit=MAX_HEADER,
-            )
-        )
-        print(f"Agent dashboard on port {DASHBOARD_PORT}: {mode}", flush=True)
-    await asyncio.gather(*(server.serve_forever() for server in servers))
+    server = await asyncio.start_server(
+        lambda r, w: handle(r, w, open_terminal), host=None, port=PORT, limit=MAX_HEADER
+    )
+    print(f"Web terminal on port {PORT}: {MODE}", flush=True)
+    tasks = [server.serve_forever()]
+    if not DASHBOARDS_OFF:
+        tasks.append(serve_dashboards())
+    await asyncio.gather(*tasks)
 
 
 if __name__ == "__main__":
