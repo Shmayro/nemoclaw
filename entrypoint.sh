@@ -33,31 +33,31 @@ if [ "$#" -gt 0 ]; then
 fi
 
 # ── Web terminal credentials: safe by default ──
-# TTYD_USER/TTYD_PASS set: use them. TTYD_AUTH=none: no login (only behind
+# TTYD_PASS set: use it (TTYD_USER, default nemoclaw, only matters to scripts
+# using HTTP Basic auth). TTYD_AUTH=none: no login (only behind
 # your own authenticating proxy). Otherwise: generate a password on first
 # start, print it once, keep it in the volume.
 if [ "${TTYD_AUTH:-}" = "none" ]; then
   rm -f /run/ttyd-credential
   echo "WARNING: web terminal login disabled (TTYD_AUTH=none). Anyone who reaches port 7681 gets a root shell."
-elif [ -n "${TTYD_USER:-}" ] && [ -n "${TTYD_PASS:-}" ]; then
-  printf '%s:%s' "${TTYD_USER}" "${TTYD_PASS}" > /run/ttyd-credential
-  echo "Web terminal login: user '${TTYD_USER}' with the password from TTYD_PASS."
+elif [ -n "${TTYD_PASS:-}" ]; then
+  (umask 077; printf '%s:%s' "${TTYD_USER:-nemoclaw}" "${TTYD_PASS}" > /run/ttyd-credential)
+  echo "Web login: the password from TTYD_PASS."
 else
   if [ ! -s "${TTYD_CREDENTIALS_FILE}" ]; then
     generated_pass="$(python3 -c 'import secrets; print(secrets.token_urlsafe(18))')"
     (umask 077; printf 'nemoclaw:%s' "${generated_pass}" > "${TTYD_CREDENTIALS_FILE}")
     echo "============================================"
-    echo "Web terminal login (generated, shown only once):"
-    echo "  user:     nemoclaw"
+    echo "Web login password (generated, shown only once):"
     echo "  password: ${generated_pass}"
     echo ""
     echo "Saved in the data volume. To see it again:"
     echo "  docker exec nemoclaw cat ${TTYD_CREDENTIALS_FILE}"
-    echo "To choose your own, set TTYD_USER and TTYD_PASS."
+    echo "To choose your own, set TTYD_PASS."
     echo "============================================"
     unset generated_pass
   else
-    echo "Web terminal login: user 'nemoclaw', password kept in the data volume"
+    echo "Web login: password kept in the data directory"
     echo "  (docker exec nemoclaw cat ${TTYD_CREDENTIALS_FILE})"
   fi
   (umask 077; cp "${TTYD_CREDENTIALS_FILE}" /run/ttyd-credential)
@@ -79,7 +79,7 @@ if [ ! -S /var/run/docker.sock ]; then
   echo "Usage:"
   echo "  docker run -d --network host \\"
   echo "    -v /var/run/docker.sock:/var/run/docker.sock \\"
-  echo "    -v nemoclaw-data:/nemoclaw-data \\"
+  echo "    -v /nemoclaw-data:/nemoclaw-data \\"
   echo "    --name nemoclaw shmayro/nemoclaw"
   echo ""
   echo "Web terminal is still available at http://localhost:7681"
@@ -88,29 +88,49 @@ else
   echo "Docker socket detected."
 fi
 
-# ── Inference keys: passed to the web terminal's environment, read by `nemoclaw onboard` ──
-if [ -z "${NVIDIA_API_KEY:-}${OPENROUTER_API_KEY:-}${OPENAI_API_KEY:-}${ANTHROPIC_API_KEY:-}${GEMINI_API_KEY:-}" ]; then
+# ── Sandbox files the host Docker must see ──
+# OpenShell runs each sandbox as a host container and bind-mounts files into
+# it (its supervisor binary, TLS client files, tokens) by the path they have
+# here, which the host Docker resolves on the host. So the data directory must
+# be mounted at the same path on both sides (-v /nemoclaw-data:/nemoclaw-data)
+# and the supervisor binary must live in it.
+mkdir -p "${NEMOCLAW_DATA}/bin"
+cmp -s /usr/local/bin/openshell-sandbox "${NEMOCLAW_OPENSHELL_SANDBOX_BIN}" \
+  || cp -f /usr/local/bin/openshell-sandbox "${NEMOCLAW_OPENSHELL_SANDBOX_BIN}"
+if [ -S /var/run/docker.sock ] && [ "$(nemoclaw-firstrun check-mount)" = mismatch ]; then
   echo "============================================"
-  echo "No inference API key provided."
-  echo ""
-  echo "  NVIDIA (free):  -e NVIDIA_API_KEY=nvapi-...   (https://build.nvidia.com)"
-  echo "  OpenAI:         -e OPENAI_API_KEY=sk-..."
-  echo "  OpenRouter, Anthropic, Gemini, Ollama and others are offered by 'nemoclaw onboard'."
+  echo "WARNING: ${NEMOCLAW_DATA} is not mounted from the same path on the host."
+  echo "NemoClaw's sandboxes cannot start this way. Run the container with:"
+  echo "  -v /nemoclaw-data:/nemoclaw-data"
+  echo "(a host directory at the same path, instead of a named volume)."
+  echo "Moving from a named volume: see 'Your data' in the README."
   echo "============================================"
 fi
 
-# ── Onboarding status ──
-if [ -s "${NEMOCLAW_CONFIG_DIR}/sandboxes.json" ]; then
+# ── First run ──
+# NEMOCLAW_AGENT or NEMOCLAW_PROVIDER set: onboard now from the container
+# env, in the background (docker logs show the progress). Otherwise the web
+# terminal walks the user through it on the first session.
+firstrun_status="$(nemoclaw-firstrun status)"
+if [ "${firstrun_status}" = onboarded ]; then
+  [ -S /var/run/docker.sock ] && nemoclaw-firstrun gateway &
   echo "============================================"
-  echo "NemoClaw is ready: http://localhost:7681  (or: docker exec -it nemoclaw bash)"
+  echo "NemoClaw is ready: http://localhost:${TTYD_PORT:-7681}  (or: docker exec -it nemoclaw bash)"
   echo "  nemoclaw list                 # your sandboxes"
   echo "  nemoclaw <name> connect       # open one"
   echo "============================================"
-elif [ "${SKIP_ONBOARD:-}" != "1" ]; then
+elif [ -n "${NEMOCLAW_AGENT:-}${NEMOCLAW_PROVIDER:-}" ] && [ -S /var/run/docker.sock ]; then
+  nemoclaw-firstrun auto &
+else
+  # A gateway left by an unfinished onboarding is started again too.
+  [ -S /var/run/docker.sock ] && nemoclaw-firstrun gateway &
+fi
+if [ "${firstrun_status}" != onboarded ] && [ -z "${NEMOCLAW_AGENT:-}${NEMOCLAW_PROVIDER:-}" ] \
+  && [ "${SKIP_ONBOARD:-}" != "1" ]; then
   echo "============================================"
-  echo "NemoClaw needs initial setup."
-  echo "Open http://localhost:7681 and run:"
-  echo "  nemoclaw onboard"
+  echo "NemoClaw needs a first setup: open http://localhost:${TTYD_PORT:-7681}"
+  echo "and answer a few questions (agent, provider, API key)."
+  echo "Or skip them: docker run ... -e NEMOCLAW_AGENT=openclaw -e NVIDIA_API_KEY=nvapi-..."
   echo "============================================"
 fi
 
