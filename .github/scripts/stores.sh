@@ -117,6 +117,14 @@ release() {
     git -C "$root" checkout -q --detach FETCH_HEAD
   fi
 
+  local current
+  current="$(yq -r '.["x-casaos"].version' "$casaos")"
+  if [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] && [ "$current" != "$version" ] \
+    && [ "$(printf '%s\n' "$current" "$version" | sort -V | tail -1)" = "$current" ]; then
+    echo "::notice::Templates already on newer ${current}: ${version} is not published to the stores"
+    return 0
+  fi
+
   changed="$(bump "$version")"
   if [ "$changed" = changed ]; then
     git -C "$root" diff
