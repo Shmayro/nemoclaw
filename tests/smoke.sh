@@ -96,7 +96,7 @@ password="$(docker logs "$NAME" 2>&1 | awk '/^  password: / && !seen { print sub
 code="$(http_code -u "nemoclaw:${password}")"
 [ "$code" = "200" ] || fail "generated login answered ${code}, expected 200"
 pass "generated password printed once and accepted"
-curl -s -o /dev/null -D - "http://127.0.0.1:${PORT}/" | grep -ci '^www-authenticate' | grep -qx 0 \
+[ "$(curl -s -o /dev/null -D - "http://127.0.0.1:${PORT}/" | grep -ci '^www-authenticate' || true)" = 0 ] \
   || fail "the browser's login popup is requested (WWW-Authenticate)"
 [ "$(curl -s -o /dev/null -w '%{http_code}' -H 'Accept: text/html' "http://127.0.0.1:${PORT}/")" = "303" ] \
   || fail "a browser without a session is not sent to the login page"
@@ -160,7 +160,7 @@ pass "named-volume data mount explained in the logs and the terminal"
 if docker exec "$NAME" test -s /nemoclaw-data/home/.local/state/nemoclaw/openshell-docker-gateway/runtime.json; then
   docker restart "$NAME" >/dev/null
   for _ in $(seq 1 60); do
-    docker exec "$NAME" pgrep -f openshell-gateway >/dev/null 2>&1 && break
+    logs_have 'OpenShell gateway started' && break
     sleep 2
   done
   docker exec "$NAME" pgrep -f openshell-gateway >/dev/null 2>&1 \
