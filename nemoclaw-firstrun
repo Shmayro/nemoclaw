@@ -15,6 +15,7 @@
 # command line, never in a file of ours (NemoClaw keeps its own credential
 # store in ~/.nemoclaw, in the data volume).
 set -uo pipefail
+. /usr/local/lib/nemoclaw-image/env.sh
 
 STATE_DIR="${HOME}/.nemoclaw-image"
 LOG="${STATE_DIR}/firstrun.log"
@@ -95,17 +96,17 @@ use_ollama() {
   export COMPATIBLE_API_KEY="${COMPATIBLE_API_KEY:-ollama}"
 }
 
-# ok: /nemoclaw-data is mounted from /nemoclaw-data on the host, as sandboxes
+# ok: the data directory ($NEMOCLAW_DATA) is mounted from the same path on the host, as sandboxes
 # need; mismatch: a named or anonymous volume, or another host path;
 # unknown: this container could not be found through the Docker socket.
 check_mount() {
   local cid mount
   cid="$(grep -o '/containers/[0-9a-f]\{64\}/' /proc/self/mountinfo 2>/dev/null | head -1 | cut -d/ -f3)"
   [ -n "$cid" ] || { echo unknown; return; }
-  mount="$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/nemoclaw-data"}}{{.Type}} {{.Source}}{{end}}{{end}}' "$cid" 2>/dev/null)" \
+  mount="$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "'"$NEMOCLAW_DATA"'"}}{{.Type}} {{.Source}}{{end}}{{end}}' "$cid" 2>/dev/null)" \
     || { echo unknown; return; }
   case "$mount" in
-    "bind /nemoclaw-data") echo ok ;;
+    "bind $NEMOCLAW_DATA") echo ok ;;
     "") echo unknown ;;
     *) echo mismatch ;;
   esac
@@ -113,9 +114,9 @@ check_mount() {
 
 mount_refusal() {
   echo "${R}Sandboxes cannot start with this container's data mount.${N}"
-  echo "OpenShell's sandboxes are host containers that mount files from /nemoclaw-data by"
+  echo "OpenShell's sandboxes are host containers that mount files from ${NEMOCLAW_DATA} by"
   echo "their host path, so it must be a host directory at the same path. Recreate the"
-  echo "container with ${B}-v /nemoclaw-data:/nemoclaw-data${N} (see 'Your data' in the README)."
+  echo "container with ${B}-v ${NEMOCLAW_DATA}:${NEMOCLAW_DATA}${N} (see 'Your data' in the README)."
 }
 
 wait_for_docker() {

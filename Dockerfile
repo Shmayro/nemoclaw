@@ -60,7 +60,11 @@ COPY install-nemoclaw.sh /usr/local/lib/install-nemoclaw.sh
 RUN bash /usr/local/lib/install-nemoclaw.sh && rm -rf /root/.npm /tmp/*
 
 # ── Configuration ──
-# HOME in the volume: NemoClaw, OpenShell and agent state persist across upgrades.
+# The data directory: a host directory mounted at the same path in the
+# container. NEMOCLAW_DATA moves it (Unraid, TrueNAS, Umbrel); env.sh then
+# moves HOME and the sandbox binary with it.
+ENV NEMOCLAW_DATA=/nemoclaw-data
+# HOME in the data directory: NemoClaw, OpenShell and agent state persist across upgrades.
 ENV HOME=/nemoclaw-data/home
 # Node prints an ExperimentalWarning (SQLite) on every nemoclaw call otherwise.
 ENV NODE_NO_WARNINGS=1
@@ -69,6 +73,12 @@ ENV NODE_NO_WARNINGS=1
 # at the same path on the host (the entrypoint copies it there).
 ENV NEMOCLAW_OPENSHELL_SANDBOX_BIN=/nemoclaw-data/bin/openshell-sandbox
 RUN mkdir -p /nemoclaw-data /var/log/supervisor
+# Every bash (scripts, `docker exec ... bash -c`, login and interactive shells)
+# derives its paths from NEMOCLAW_DATA.
+COPY env.sh /usr/local/lib/nemoclaw-image/env.sh
+ENV BASH_ENV=/usr/local/lib/nemoclaw-image/env.sh
+RUN ln -s /usr/local/lib/nemoclaw-image/env.sh /etc/profile.d/00-nemoclaw-data.sh \
+    && sed -i '1i . /usr/local/lib/nemoclaw-image/env.sh' /etc/bash.bashrc
 
 COPY supervisord.conf /etc/supervisor/conf.d/supervisord.conf
 COPY ttyd-wrapper.sh /usr/bin/ttyd-wrapper.sh
@@ -80,8 +90,6 @@ RUN chmod +x /entrypoint.sh /usr/bin/ttyd-wrapper.sh \
 
 # 7681 web terminal, 7682 the first agent dashboard (both behind the login proxy)
 EXPOSE 7681 7682
-
-VOLUME ["/nemoclaw-data"]
 
 # Healthy when ttyd answers on its socket and the login proxy answers on the
 # port (401 with the login on, 200 with TTYD_AUTH=none).

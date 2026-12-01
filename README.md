@@ -27,6 +27,10 @@ docker run -d --name nemoclaw --network host --restart unless-stopped \
 
 Lost the password? `docker exec nemoclaw cat /nemoclaw-data/.ttyd-credentials`
 
+The same image is on GitHub's registry: `ghcr.io/shmayro/nemoclaw` (same tags, same digests).
+
+**Unraid, CasaOS, Umbrel, Coolify, TrueNAS:** ready-made templates in [`templates/`](templates).
+
 ### After the questions
 
 When the sandbox is ready, the terminal shows two ways to use your agent and offers to start the first one:
@@ -55,6 +59,16 @@ docker run -d --name nemoclaw --network host --restart unless-stopped \
 
 NemoClaw's sandboxes are containers on your host's Docker, and OpenShell mounts files from the data directory into them by path. The host's Docker resolves those paths on the host, so the data directory must exist at the same path there: `-v /nemoclaw-data:/nemoclaw-data`, not a named volume. With a named volume the web terminal works but sandboxes cannot start, and the image says so in the logs and in the terminal.
 
+Another path works the same way, as long as it is the same on both sides and given in `NEMOCLAW_DATA`. Use this where the root of the host is not the place for app data (Unraid keeps it in RAM, TrueNAS makes it read-only):
+
+```bash
+docker run -d --name nemoclaw --network host --restart unless-stopped \
+  -v /var/run/docker.sock:/var/run/docker.sock \
+  -e NEMOCLAW_DATA=/mnt/user/appdata/nemoclaw \
+  -v /mnt/user/appdata/nemoclaw:/mnt/user/appdata/nemoclaw \
+  shmayro/nemoclaw
+```
+
 ## Always current, always tested
 
 | Tag | What it is | When it changes |
@@ -78,6 +92,8 @@ What is not tested automatically: a full onboarding with a live model key (it wo
 | Platforms | Linux, macOS, WSL, DGX Spark/Station express installs | Linux Docker hosts, amd64 and arm64 |
 | GPU / local NIM | Supported | Not set up by this image; use the official installer for local GPU inference |
 | Support | NVIDIA ([Discussions](https://github.com/NVIDIA/NemoClaw/discussions), [Discord](https://discord.gg/XFpfPv9Uvx)) | Community image, issues [here](https://github.com/Shmayro/nemoclaw/issues) |
+
+Every tag is on Docker Hub (`shmayro/nemoclaw`) and on GitHub's registry (`ghcr.io/shmayro/nemoclaw`), with the same digests: use either.
 
 Both run the same NemoClaw: this image installs it with NVIDIA's own installer code, pinned to the release NVIDIA marks as last known good. It is not an official NVIDIA image.
 
@@ -110,6 +126,7 @@ Keys can be typed in the terminal (hidden), or passed to the container. Any envi
 | `TTYD_PASS` (and `TTYD_USER`) | generated | Web login password; unset, one is generated. `TTYD_USER` (default `nemoclaw`) is only for scripts using HTTP Basic auth |
 | `TTYD_AUTH` | | `none` turns the login off (behind your own authenticating proxy only) |
 | `TTYD_PORT` | `7681` | Web-terminal port |
+| `NEMOCLAW_DATA` | `/nemoclaw-data` | Data directory; mount it at the same path on the host (see "Why `/nemoclaw-data` on both sides") |
 | `NEMOCLAW_AGENT` | | Set (with a key) to onboard on first start without questions: `openclaw`, `hermes`, `langchain-deepagents-code` |
 | `NEMOCLAW_PROVIDER`, `NEMOCLAW_MODEL` | from the key | Provider and model for that start: `build` (NVIDIA), `openrouter`, `openai`, `anthropic`, `gemini`, `ollama` |
 | `NEMOCLAW_SANDBOX_NAME` | `my-assistant` | Name of the first sandbox |
@@ -122,7 +139,7 @@ Keys can be typed in the terminal (hidden), or passed to the container. Any envi
 
 ## Your data
 
-`/nemoclaw-data` holds the container's home directory (`/nemoclaw-data/home`): NemoClaw credentials and sandbox registry, OpenShell gateway configuration, agent state, and the web-terminal password. The NemoClaw CLI itself lives in the image, so pulling a new image upgrades it while your state stays. The sandboxes themselves are containers on your host's Docker (`docker ps` shows them as `openshell-...`); after a restart of this container, the image starts NemoClaw's gateway again and they reconnect within a minute.
+`/nemoclaw-data` (or your `NEMOCLAW_DATA`) holds the container's home directory (`/nemoclaw-data/home`): NemoClaw credentials and sandbox registry, OpenShell gateway configuration, agent state, and the web-terminal password. The NemoClaw CLI itself lives in the image, so pulling a new image upgrades it while your state stays. The sandboxes themselves are containers on your host's Docker (`docker ps` shows them as `openshell-...`); after a restart of this container, the image starts NemoClaw's gateway again and they reconnect within a minute.
 
 Coming from a named volume (`-v nemoclaw-data:/nemoclaw-data`, the README before December 2026): copy it to the host directory once, then start the container with `-v /nemoclaw-data:/nemoclaw-data`:
 

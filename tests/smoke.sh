@@ -12,7 +12,8 @@
 # run, a TTYD_USER/TTYD_PASS pair replaces the login and TTYD_AUTH=none turns
 # it off, `nemoclaw onboard` passes its preflight checks against the host
 # Docker, the OpenShell gateway comes back after a container restart, and the
-# zero-question first run refuses a data mount sandboxes cannot use.
+# zero-question first run refuses a data mount sandboxes cannot use, and
+# NEMOCLAW_DATA moves the data directory (HOME and the sandbox binary follow).
 # Onboarding is stopped once preflight passes: no API key is needed and no
 # sandbox is created.
 #
@@ -225,6 +226,42 @@ else
   drive 30 'not set up yet=>exit\n' -- nemoclaw-terminal >/dev/null \
     || fail "after a skip, the terminal does not remind how to onboard"
   pass "same-path mount: guided first run on the first terminal session, a reminder after a skip"
+  docker rm -f "$NAME" >/dev/null
 fi
+
+# ── 12. NEMOCLAW_DATA moves the data directory (Unraid, TrueNAS, Umbrel) ──
+# A fresh host directory under /tmp, mounted at the same path; removed afterwards.
+CUSTOM_PARENT="${SMOKE_CUSTOM_PARENT:-/tmp}"
+CUSTOM="${CUSTOM_PARENT}/nemoclaw-smoke-data-$$"
+remove_custom() {
+  docker run --rm -v "${CUSTOM_PARENT}:/p" --entrypoint rm "$IMAGE" -rf "/p/$(basename "$CUSTOM")" >/dev/null 2>&1 || true
+}
+trap 'cleanup; remove_custom' EXIT
+docker run -d --name "$NAME" --network host -e TTYD_PORT="$PORT" \
+  -e NEMOCLAW_DATA="$CUSTOM" \
+  -v /var/run/docker.sock:/var/run/docker.sock \
+  -v "$CUSTOM:$CUSTOM" "$IMAGE" >/dev/null
+for _ in $(seq 1 30); do [ "$(http_code)" != "000" ] && break; sleep 1; done
+[ "$(http_code)" = "401" ] || fail "web terminal with NEMOCLAW_DATA did not ask for a login"
+[ "$(docker exec "$NAME" nemoclaw-firstrun check-mount)" = ok ] || fail "NEMOCLAW_DATA same-path mount not recognised"
+logs_have 'is not mounted from the same path' && fail "NEMOCLAW_DATA same-path mount warned about"
+docker exec "$NAME" test -s "$CUSTOM/.ttyd-credentials" || fail "login password not kept in NEMOCLAW_DATA"
+docker exec "$NAME" test -x "$CUSTOM/bin/openshell-sandbox" || fail "sandbox supervisor binary not in NEMOCLAW_DATA"
+for shell in 'bash -c' 'bash -lc' 'bash -ic'; do
+  got="$(docker exec "$NAME" $shell 'echo "$HOME $NEMOCLAW_OPENSHELL_SANDBOX_BIN"' 2>/dev/null | tail -1)"
+  [ "$got" = "$CUSTOM/home $CUSTOM/bin/openshell-sandbox" ] \
+    || fail "docker exec ${shell}: HOME and sandbox binary are '${got}', expected under ${CUSTOM}"
+done
+[ -z "$(docker exec "$NAME" find /nemoclaw-data -mindepth 1 -print -quit)" ] \
+  || fail "something was written to /nemoclaw-data although NEMOCLAW_DATA moved it"
+[ "$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/nemoclaw-data"}}x{{end}}{{end}}' "$NAME")" = "" ] \
+  || fail "an anonymous volume is still created at /nemoclaw-data"
+curl -s -H 'Accept: text/html' "http://127.0.0.1:${PORT}/__nemoclaw/login" | grep -qF "$CUSTOM/.ttyd-credentials" \
+  || fail "the login page does not point at the password in NEMOCLAW_DATA"
+docker cp "${HERE}/pty-drive.py" "$NAME:/tmp/pty-drive.py" >/dev/null
+drive 30 'Choose \[1\]: =>2\n' 'Choose \[1\]: =>\x03' 'Skipped=>exit\n' -- nemoclaw-terminal >/dev/null \
+  || fail "with NEMOCLAW_DATA, the first terminal session did not open the guided first run"
+docker exec "$NAME" test -d "$CUSTOM/home/.nemoclaw-image" || fail "first-run state not kept under NEMOCLAW_DATA"
+pass "NEMOCLAW_DATA: same-path mount recognised, login, HOME and sandbox binary under it in every shell"
 
 echo "Smoke test passed: ${IMAGE} (NemoClaw ${version})"

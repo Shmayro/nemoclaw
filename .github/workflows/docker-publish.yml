@@ -27,6 +27,8 @@ permissions:
 
 env:
   IMAGE: shmayro/nemoclaw
+  # Mirror: every tag is also published here, from the same manifests (same digests).
+  GHCR_IMAGE: ghcr.io/shmayro/nemoclaw
   WEEKLY_CRON: '23 4 * * 1'
 
 jobs:
@@ -139,6 +141,7 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: write   # badges branch
+      packages: write   # ghcr.io mirror
     steps:
       - uses: actions/checkout@v4
 
@@ -172,20 +175,42 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      - name: Tag the multi-arch image
+      - uses: docker/login-action@v3
+        if: steps.ready.outputs.go == 'true'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Tag the multi-arch image on Docker Hub and ghcr.io
         if: steps.ready.outputs.go == 'true'
         env:
           VERSION: ${{ needs.resolve.outputs.stable_version }}
         run: |
           if [ '${{ matrix.channel }}' = stable ]; then
-            tags=(-t "$IMAGE:latest" -t "$IMAGE:$VERSION")
+            names=(latest "$VERSION")
           else
-            tags=(-t "$IMAGE:edge")
+            names=(edge)
           fi
+          tags=()
+          for n in "${names[@]}"; do tags+=(-t "$IMAGE:$n" -t "$GHCR_IMAGE:$n"); done
           refs=()
           for f in digests/*; do refs+=("$IMAGE@sha256:$(basename "$f")"); done
-          docker buildx imagetools create "${tags[@]}" "${refs[@]}"
-          docker buildx imagetools inspect "${tags[1]}"
+          # One index, pushed to both registries (blobs are copied to ghcr.io).
+          # The index annotations give the ghcr.io package its description and repository link.
+          docker buildx imagetools create "${tags[@]}" \
+            --annotation "index:org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}" \
+            --annotation "index:org.opencontainers.image.description=NVIDIA NemoClaw in one docker run: web terminal with login, rebuilt and tested on every release" \
+            --annotation "index:org.opencontainers.image.licenses=MIT" \
+            "${refs[@]}"
+          hub="$(docker buildx imagetools inspect "$IMAGE:${names[0]}" --format '{{json .Manifest.Digest}}')"
+          ghcr="$(docker buildx imagetools inspect "$GHCR_IMAGE:${names[0]}" --format '{{json .Manifest.Digest}}')"
+          echo "Docker Hub $hub, ghcr.io $ghcr"
+          if [ "$hub" != "$ghcr" ]; then
+            echo "::error::ghcr.io mirror digest $ghcr differs from Docker Hub $hub"
+            exit 1
+          fi
+          docker buildx imagetools inspect "$IMAGE:${names[0]}"
 
       - name: Update the README badges
         if: steps.ready.outputs.go == 'true' && matrix.channel == 'stable'

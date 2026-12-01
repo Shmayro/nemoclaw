@@ -1,0 +1,34 @@
+# TrueNAS SCALE 24.10 or later: Apps > Discover Apps > Custom App > Install via YAML,
+# paste this file.
+#
+# Before installing: create a dataset for the data, for example tank/nemoclaw,
+# and replace /mnt/tank/nemoclaw below (three places) with its path. It must be
+# the same path on both sides and in NEMOCLAW_DATA: NemoClaw's sandboxes are
+# containers on this server's Docker that mount files from it by path.
+#
+# Host networking and the Docker socket are required; the socket gives this app
+# root on the server. Needs 8 GB RAM and 25 GB free disk at least.
+# Web login: http://<truenas>:7681, password printed once in the app logs and
+# kept in /mnt/tank/nemoclaw/.ttyd-credentials.
+services:
+  nemoclaw:
+    image: shmayro/nemoclaw:latest
+    container_name: nemoclaw
+    restart: unless-stopped
+    network_mode: host
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /mnt/tank/nemoclaw:/mnt/tank/nemoclaw
+    environment:
+      NEMOCLAW_DATA: /mnt/tank/nemoclaw
+      # Empty: a password is generated (see the app logs).
+      TTYD_PASS: ""
+      # Optional zero-question start: an agent (openclaw, hermes,
+      # langchain-deepagents-code) and a provider key.
+      NEMOCLAW_AGENT: ""
+      NEMOCLAW_PROVIDER: ""
+      NEMOCLAW_MODEL: ""
+      NVIDIA_API_KEY: ""
+      OPENROUTER_API_KEY: ""
+      OPENAI_API_KEY: ""
+      ANTHROPIC_API_KEY: ""
