@@ -29,6 +29,7 @@ def main():
     bold, green, red, dim, off = (sys.argv[1:6] + [""] * 5)[:5]
     start = step_start = time.time()
     shown = set()
+    errors_shown = set()
     result = "unknown"
     fd = sys.stdin.fileno()
     pending = b""
@@ -65,7 +66,9 @@ def main():
             elif kind in ("state.failed", "onboard.failed"):
                 error = payload.get("error")
                 message = error.get("message") if isinstance(error, dict) else error
-                if message:
+                # A failed step and the failed run carry the same message.
+                if message and message not in errors_shown:
+                    errors_shown.add(message)
                     print(f"{red}      {message}{off}", flush=True)
                 result = "failed"
             elif kind == "onboard.completed":
