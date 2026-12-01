@@ -93,8 +93,6 @@ What is not tested automatically: a full onboarding with a live model key (it wo
 | GPU / local NIM | Supported | Not set up by this image; use the official installer for local GPU inference |
 | Support | NVIDIA ([Discussions](https://github.com/NVIDIA/NemoClaw/discussions), [Discord](https://discord.gg/XFpfPv9Uvx)) | Community image, issues [here](https://github.com/Shmayro/nemoclaw/issues) |
 
-Every tag is on Docker Hub (`shmayro/nemoclaw`) and on GitHub's registry (`ghcr.io/shmayro/nemoclaw`), with the same digests: use either.
-
 Both run the same NemoClaw: this image installs it with NVIDIA's own installer code, pinned to the release NVIDIA marks as last known good. It is not an official NVIDIA image.
 
 ## Agents and providers
@@ -139,7 +137,7 @@ Keys can be typed in the terminal (hidden), or passed to the container. Any envi
 
 ## Your data
 
-`/nemoclaw-data` (or your `NEMOCLAW_DATA`) holds the container's home directory (`/nemoclaw-data/home`): NemoClaw credentials and sandbox registry, OpenShell gateway configuration, agent state, and the web-terminal password. The NemoClaw CLI itself lives in the image, so pulling a new image upgrades it while your state stays. The sandboxes themselves are containers on your host's Docker (`docker ps` shows them as `openshell-...`); after a restart of this container, the image starts NemoClaw's gateway again and they reconnect within a minute.
+`/nemoclaw-data` (or your `NEMOCLAW_DATA`) holds the container's home directory (`home/` in it): NemoClaw credentials and sandbox registry, OpenShell gateway configuration, agent state, and the web-terminal password. The NemoClaw CLI itself lives in the image, so pulling a new image upgrades it while your state stays. The sandboxes themselves are containers on your host's Docker (`docker ps` shows them as `openshell-...`); after a restart of this container, the image starts NemoClaw's gateway again and they reconnect within a minute.
 
 Coming from a named volume (`-v nemoclaw-data:/nemoclaw-data`, the README before December 2026): copy it to the host directory once, then start the container with `-v /nemoclaw-data:/nemoclaw-data`:
 
