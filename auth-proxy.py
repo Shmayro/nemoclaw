@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Login in front of the web terminal.
+"""Login in front of the web terminal and the agent's dashboard.
 
 ttyd only takes a login on its command line (`-c user:pass`), where any local
 user of the Docker host can read it with `ps`. Instead, ttyd listens on a UNIX
@@ -11,14 +11,21 @@ Every request is checked: a request that is not a WebSocket upgrade is sent
 with `Connection: close`, so a keep-alive connection (from a reverse proxy
 that pools connections, for instance) never carries an unchecked request.
 
+The agent dashboard (OpenClaw, Hermes) is forwarded by NemoClaw to the
+host's loopback only. DASHBOARD_PORT (default TTYD_PORT + 1) serves it to the
+network behind the same login, forwarding to the default sandbox's dashboard
+port, read from NemoClaw's registry for each connection.
+
 Environment: TTYD_PORT (default 7681), TTYD_AUTH=none (no login),
 TTYD_SOCKET (default /run/ttyd/ttyd.sock), TTYD_CREDENTIAL_FILE (default
-/run/ttyd-credential, "user:pass", written by the entrypoint).
+/run/ttyd-credential, "user:pass", written by the entrypoint),
+DASHBOARD_PORT (default TTYD_PORT + 1, "off" to disable).
 """
 
 import asyncio
 import base64
 import hmac
+import json
 import os
 import sys
 
@@ -26,6 +33,8 @@ PORT = int(os.environ.get("TTYD_PORT", "7681"))
 SOCKET = os.environ.get("TTYD_SOCKET", "/run/ttyd/ttyd.sock")
 CREDENTIAL_FILE = os.environ.get("TTYD_CREDENTIAL_FILE", "/run/ttyd-credential")
 AUTH_OFF = os.environ.get("TTYD_AUTH", "") == "none"
+DASHBOARD_PORT = os.environ.get("DASHBOARD_PORT", "") or str(PORT + 1)
+SANDBOXES = os.path.join(os.environ.get("HOME", "/nemoclaw-data/home"), ".nemoclaw", "sandboxes.json")
 MAX_HEADER = 32 * 1024
 HEADER_TIMEOUT = 30
 
@@ -38,10 +47,42 @@ UNAUTHORIZED = (
     b"Unauthorized\n"
 )
 BAD_REQUEST = b"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
-BAD_GATEWAY = (
-    b"HTTP/1.1 502 Bad Gateway\r\nContent-Type: text/plain\r\nContent-Length: 34\r\n"
-    b"Connection: close\r\n\r\nThe web terminal is starting up.\r\n"
-)
+
+
+def bad_gateway(text):
+    body = text.encode() + b"\n"
+    return (
+        b"HTTP/1.1 502 Bad Gateway\r\nContent-Type: text/plain; charset=utf-8\r\n"
+        b"Content-Length: " + str(len(body)).encode() + b"\r\nConnection: close\r\n\r\n" + body
+    )
+
+
+async def open_terminal():
+    try:
+        return await asyncio.open_unix_connection(SOCKET), None
+    except OSError:
+        return None, "The web terminal is starting up."
+
+
+async def open_dashboard():
+    """Connect to the default sandbox's dashboard forward on loopback."""
+    try:
+        with open(SANDBOXES) as f:
+            registry = json.load(f)
+        sandboxes = registry.get("sandboxes") or {}
+        name = registry.get("defaultSandbox") or next(iter(sandboxes), None)
+        port = (sandboxes.get(name) or {}).get("dashboardPort")
+    except (OSError, ValueError, AttributeError):
+        port = None
+    if not port:
+        return None, "No agent dashboard yet: finish the first run in the web terminal."
+    try:
+        return await asyncio.open_connection("127.0.0.1", int(port)), None
+    except OSError:
+        return None, (
+            "The agent dashboard does not answer. In the web terminal: "
+            "nemoclaw <name> status, then nemoclaw <name> recover."
+        )
 
 
 def load_expected():
@@ -113,7 +154,7 @@ async def pipe(reader, writer):
             pass
 
 
-async def handle(client_reader, client_writer):
+async def handle(client_reader, client_writer, open_upstream):
     try:
         try:
             head = await asyncio.wait_for(
@@ -131,12 +172,12 @@ async def handle(client_reader, client_writer):
             client_writer.write(UNAUTHORIZED)
             await client_writer.drain()
             return
-        try:
-            up_reader, up_writer = await asyncio.open_unix_connection(SOCKET)
-        except OSError:
-            client_writer.write(BAD_GATEWAY)
+        upstream, error = await open_upstream()
+        if upstream is None:
+            client_writer.write(bad_gateway(error))
             await client_writer.drain()
             return
+        up_reader, up_writer = upstream
         up_writer.write(new_head)
         await up_writer.drain()
         # Either side closing ends the exchange: ttyd closes after a plain
@@ -160,11 +201,24 @@ async def handle(client_reader, client_writer):
 
 
 async def main():
-    server = await asyncio.start_server(handle, host=None, port=PORT, limit=MAX_HEADER)
+    servers = [
+        await asyncio.start_server(
+            lambda r, w: handle(r, w, open_terminal), host=None, port=PORT, limit=MAX_HEADER
+        )
+    ]
     mode = "no login (TTYD_AUTH=none)" if EXPECTED is None else "login required"
     print(f"Web terminal on port {PORT}: {mode}", flush=True)
-    async with server:
-        await server.serve_forever()
+    if DASHBOARD_PORT != "off":
+        servers.append(
+            await asyncio.start_server(
+                lambda r, w: handle(r, w, open_dashboard),
+                host=None,
+                port=int(DASHBOARD_PORT),
+                limit=MAX_HEADER,
+            )
+        )
+        print(f"Agent dashboard on port {DASHBOARD_PORT}: {mode}", flush=True)
+    await asyncio.gather(*(server.serve_forever() for server in servers))
 
 
 if __name__ == "__main__":

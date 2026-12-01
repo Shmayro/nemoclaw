@@ -78,7 +78,8 @@ COPY entrypoint.sh /entrypoint.sh
 RUN chmod +x /entrypoint.sh /usr/bin/ttyd-wrapper.sh \
       /usr/local/bin/nemoclaw-firstrun /usr/local/bin/nemoclaw-terminal
 
-EXPOSE 7681
+# 7681 web terminal, 7682 agent dashboard (both behind the login proxy)
+EXPOSE 7681 7682
 
 VOLUME ["/nemoclaw-data"]
 

@@ -4,6 +4,7 @@
 # then a login shell. `docker exec -it nemoclaw bash` skips all of this.
 cd "${HOME}" || true
 case "$(nemoclaw-firstrun status)" in
+  onboarded) nemoclaw-firstrun hint ;;
   new | failed) nemoclaw-firstrun guided ;;
   running) nemoclaw-firstrun guided ;;
   skipped)

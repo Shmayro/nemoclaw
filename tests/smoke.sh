@@ -186,8 +186,11 @@ docker rm -f "$NAME" >/dev/null
 # ── 11. Same-path data mount: the first terminal session opens the guided first run ──
 # Needs /nemoclaw-data on the host, so it runs only where it does not exist yet
 # (CI runners); its content is removed afterwards.
-if [ -e /nemoclaw-data ] && [ "${SMOKE_SAME_PATH:-}" != 1 ]; then
-  pass "same-path checks skipped: /nemoclaw-data already exists on this host (SMOKE_SAME_PATH=1 to force)"
+# SMOKE_SAME_PATH=1 also allows an existing but empty /nemoclaw-data; a
+# non-empty one may be a real install and is never touched.
+if [ -e /nemoclaw-data ] && { [ "${SMOKE_SAME_PATH:-}" != 1 ] \
+  || [ -n "$(docker run --rm -v /nemoclaw-data:/d --entrypoint ls "$IMAGE" -A /d)" ]; }; then
+  pass "same-path checks skipped: /nemoclaw-data exists on this host (SMOKE_SAME_PATH=1 runs them when it is empty)"
 else
   SAME_PATH=1
   docker run -d --name "$NAME" --network host -e TTYD_PORT="$PORT" \
