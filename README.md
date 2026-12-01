@@ -20,9 +20,9 @@ docker run -d --name nemoclaw --network host --restart unless-stopped \
 
 1. Get the generated web-terminal password (printed once, on first start):
    ```bash
-   docker logs nemoclaw | grep -A3 "Web terminal login"
+   docker logs nemoclaw | grep -A1 "Web login password"
    ```
-2. Open <http://localhost:7681> and log in as `nemoclaw` with that password.
+2. Open <http://localhost:7681> and enter that password on the login page. One login covers the terminal and the agent dashboards; tick "Remember this browser" to stay logged in for 30 days.
 3. Answer the first-run questions: which agent, which inference provider, your API key. A free key from [build.nvidia.com](https://build.nvidia.com) is enough. The image then builds your first agent sandbox (5 to 15 minutes the first time) and tells you how to talk to it.
 
 Lost the password? `docker exec nemoclaw cat /nemoclaw-data/.ttyd-credentials`
@@ -32,7 +32,7 @@ Lost the password? `docker exec nemoclaw cat /nemoclaw-data/.ttyd-credentials`
 When the sandbox is ready, the terminal shows two ways to use your agent and offers to start the first one:
 
 - **Chat in the terminal:** `nemoclaw launch my-assistant` (answer `Y` at the end of the first run and it starts by itself). Type `exit` to come back to the shell.
-- **Open its dashboard in your browser** (OpenClaw and Hermes): the terminal prints a link such as `http://192.168.1.18:7682/#token=...`. Port 7682 asks for the same login as the terminal; the link carries the dashboard's own key, so keep it private. Get it again any time with `nemoclaw-firstrun hint`.
+- **Open its dashboard in your browser** (OpenClaw and Hermes): the terminal prints a link such as `http://192.168.1.18:7682/#token=...`. Port 7682 shares the terminal's login, so you are already logged in; the link carries the dashboard's own key, so keep it private. Get it again any time with `nemoclaw-firstrun hint`.
 
 The link uses this host's LAN address; set `NEMOCLAW_HOST` (for example `-e NEMOCLAW_HOST=nas.local`) if you reach it by another name. A second sandbox's dashboard is on 7683, and so on. Every later web-terminal session starts with a one-line reminder of both commands.
 
@@ -107,7 +107,7 @@ Keys can be typed in the terminal (hidden), or passed to the container. Any envi
 
 | Variable | Default | Purpose |
 |----------|---------|---------|
-| `TTYD_USER`, `TTYD_PASS` | generated | Web-terminal login. Unset: user `nemoclaw` with a generated password |
+| `TTYD_PASS` (and `TTYD_USER`) | generated | Web login password; unset, one is generated. `TTYD_USER` (default `nemoclaw`) is only for scripts using HTTP Basic auth |
 | `TTYD_AUTH` | | `none` turns the login off (behind your own authenticating proxy only) |
 | `TTYD_PORT` | `7681` | Web-terminal port |
 | `NEMOCLAW_AGENT` | | Set (with a key) to onboard on first start without questions: `openclaw`, `hermes`, `langchain-deepagents-code` |
@@ -146,7 +146,7 @@ Upgrading from the March 2026 image: your existing data is migrated on first sta
 ```bash
 git clone https://github.com/Shmayro/nemoclaw.git && cd nemoclaw
 docker compose up -d
-docker compose logs | grep -A3 "Web terminal login"
+docker compose logs | grep -A1 "Web login password"
 # or without questions: NEMOCLAW_AGENT=openclaw NVIDIA_API_KEY=nvapi-... docker compose up -d
 ```
 

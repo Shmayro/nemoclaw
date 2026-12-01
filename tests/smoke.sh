@@ -5,7 +5,8 @@
 #
 # Checks: the CLIs answer (nemoclaw, openshell) without Node warnings, the
 # container starts and stays healthy, the web terminal answers through the
-# login proxy and asks for a login by default (generated password printed
+# login proxy (a login page and a session cookie, never the browser's popup)
+# and asks for a login by default (generated password printed
 # once, persisted, reused on restart, never on a command line), its WebSocket
 # works through the proxy, the first terminal session opens the guided first
 # run, a TTYD_USER/TTYD_PASS pair replaces the login and TTYD_AUTH=none turns
@@ -95,6 +96,23 @@ password="$(docker logs "$NAME" 2>&1 | awk '/^  password: / && !seen { print sub
 code="$(http_code -u "nemoclaw:${password}")"
 [ "$code" = "200" ] || fail "generated login answered ${code}, expected 200"
 pass "generated password printed once and accepted"
+curl -s -o /dev/null -D - "http://127.0.0.1:${PORT}/" | grep -ci '^www-authenticate' | grep -qx 0 \
+  || fail "the browser's login popup is requested (WWW-Authenticate)"
+[ "$(curl -s -o /dev/null -w '%{http_code}' -H 'Accept: text/html' "http://127.0.0.1:${PORT}/")" = "303" ] \
+  || fail "a browser without a session is not sent to the login page"
+login() { # login PASSWORD -> prints the HTTP status, keeps the cookie in $JAR
+  curl -s -o /dev/null -w '%{http_code}' -c "$JAR" -H "Origin: http://127.0.0.1:${PORT}" \
+    --data-urlencode "password=$1" -d next=/ -d remember=1 "http://127.0.0.1:${PORT}/__nemoclaw/login"
+}
+JAR="$(mktemp)"
+[ "$(login wrong-password)" = "200" ] || fail "a wrong password did not show the login page again"
+grep -q nemoclaw_session "$JAR" && fail "a wrong password got a session"
+[ "$(login "$password")" = "303" ] || fail "the login page refused the generated password"
+[ "$(http_code -b "$JAR")" = "200" ] || fail "the session cookie does not open the terminal"
+[ "$(ws_code -b "$JAR" -H "Origin: http://127.0.0.1:${PORT}")" = "101" ] || fail "the session cookie does not open the terminal WebSocket"
+[ "$(ws_code -b "$JAR" -H 'Origin: https://evil.example')" = "403" ] || fail "a cross-site WebSocket was not refused"
+rm -f "$JAR"
+pass "login page: no browser popup, session cookie opens the terminal, cross-site refused"
 docker exec "$NAME" pgrep -af ttyd | grep -q -- ' -W' || fail "ttyd runs read-only (no -W)"
 pass "web terminal is writable"
 [ "$(ws_code)" = "401" ] || fail "terminal WebSocket without credentials was not refused"

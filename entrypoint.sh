@@ -33,31 +33,31 @@ if [ "$#" -gt 0 ]; then
 fi
 
 # ── Web terminal credentials: safe by default ──
-# TTYD_USER/TTYD_PASS set: use them. TTYD_AUTH=none: no login (only behind
+# TTYD_PASS set: use it (TTYD_USER, default nemoclaw, only matters to scripts
+# using HTTP Basic auth). TTYD_AUTH=none: no login (only behind
 # your own authenticating proxy). Otherwise: generate a password on first
 # start, print it once, keep it in the volume.
 if [ "${TTYD_AUTH:-}" = "none" ]; then
   rm -f /run/ttyd-credential
   echo "WARNING: web terminal login disabled (TTYD_AUTH=none). Anyone who reaches port 7681 gets a root shell."
-elif [ -n "${TTYD_USER:-}" ] && [ -n "${TTYD_PASS:-}" ]; then
-  (umask 077; printf '%s:%s' "${TTYD_USER}" "${TTYD_PASS}" > /run/ttyd-credential)
-  echo "Web terminal login: user '${TTYD_USER}' with the password from TTYD_PASS."
+elif [ -n "${TTYD_PASS:-}" ]; then
+  (umask 077; printf '%s:%s' "${TTYD_USER:-nemoclaw}" "${TTYD_PASS}" > /run/ttyd-credential)
+  echo "Web login: the password from TTYD_PASS."
 else
   if [ ! -s "${TTYD_CREDENTIALS_FILE}" ]; then
     generated_pass="$(python3 -c 'import secrets; print(secrets.token_urlsafe(18))')"
     (umask 077; printf 'nemoclaw:%s' "${generated_pass}" > "${TTYD_CREDENTIALS_FILE}")
     echo "============================================"
-    echo "Web terminal login (generated, shown only once):"
-    echo "  user:     nemoclaw"
+    echo "Web login password (generated, shown only once):"
     echo "  password: ${generated_pass}"
     echo ""
     echo "Saved in the data volume. To see it again:"
     echo "  docker exec nemoclaw cat ${TTYD_CREDENTIALS_FILE}"
-    echo "To choose your own, set TTYD_USER and TTYD_PASS."
+    echo "To choose your own, set TTYD_PASS."
     echo "============================================"
     unset generated_pass
   else
-    echo "Web terminal login: user 'nemoclaw', password kept in the data volume"
+    echo "Web login: password kept in the data directory"
     echo "  (docker exec nemoclaw cat ${TTYD_CREDENTIALS_FILE})"
   fi
   (umask 077; cp "${TTYD_CREDENTIALS_FILE}" /run/ttyd-credential)
