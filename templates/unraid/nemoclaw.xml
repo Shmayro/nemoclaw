@@ -33,5 +33,6 @@ Needs at least 8 GB RAM and 25 GB free disk. The Docker socket gives this contai
   <Config Name="OpenRouter API key" Target="OPENROUTER_API_KEY" Default="" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="true"/>
   <Config Name="OpenAI API key" Target="OPENAI_API_KEY" Default="" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="true"/>
   <Config Name="Anthropic API key" Target="ANTHROPIC_API_KEY" Default="" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="true"/>
+  <Config Name="Gemini API key" Target="GEMINI_API_KEY" Default="" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="true"/>
   <Config Name="Web terminal port" Target="TTYD_PORT" Default="7681" Mode="" Description="Login page and web terminal (host network). Agent dashboards use the next ports (7682, ...)." Type="Variable" Display="advanced" Required="false" Mask="false">7681</Config>
 </Container>
