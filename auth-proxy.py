@@ -111,57 +111,153 @@ def bad_gateway(text):
     return response("502 Bad Gateway", text.encode() + b"\n")
 
 
+def _read(path):
+    try:
+        with open(path) as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+NEMOCLAW_VERSION = _read("/opt/nemoclaw-build-version").split()[-1:] or [""]
+NEMOCLAW_VERSION = NEMOCLAW_VERSION[0]
+
 LOGIN_PAGE = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>NemoClaw: log in</title>
+<meta name="color-scheme" content="light dark">
+<title>NemoClaw · log in</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2376b900'/%3E%3Cpath d='M9 22V10l14 12V10' stroke='%23fff' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <style>
-:root {{ --bg: #f4f5f7; --card: #fff; --text: #1d2125; --muted: #5e6670; --line: #d5d9de;
-  --accent: #76b900; --accent-text: #fff; --error: #c9372c; }}
-@media (prefers-color-scheme: dark) {{ :root {{ --bg: #16181b; --card: #202327; --text: #e6e8eb;
-  --muted: #9aa2ab; --line: #3a3f45; --accent: #76b900; --accent-text: #0d0f10; --error: #ff8f80; }} }}
+:root {{ --bg: #eef1f4; --bg2: #e2e8ee; --card: rgba(255,255,255,.86); --text: #15191d;
+  --muted: #5b646e; --line: #d3d9df; --field: #fff; --accent: #76b900; --accent-strong: #5f9600;
+  --accent-text: #fff; --error: #c9372c; --warn: #a15c00; --code: #f1f3f5; }}
+@media (prefers-color-scheme: dark) {{ :root {{ --bg: #0e1113; --bg2: #151b1f; --card: rgba(26,31,35,.86);
+  --text: #e8ebee; --muted: #98a2ad; --line: #2e353c; --field: #12171a; --accent: #8fd400;
+  --accent-strong: #a6e22e; --accent-text: #0b0e10; --error: #ff8f80; --warn: #f5b041; --code: #12171a; }} }}
 * {{ box-sizing: border-box; }}
-body {{ margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 16px;
-  background: var(--bg); color: var(--text);
-  font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }}
-main {{ width: 100%; max-width: 360px; background: var(--card); border: 1px solid var(--line);
-  border-radius: 12px; padding: 28px 24px; }}
-h1 {{ margin: 0 0 4px; font-size: 1.25rem; }}
-p {{ margin: 0 0 20px; color: var(--muted); font-size: .9rem; }}
-label {{ display: block; font-size: .9rem; margin-bottom: 6px; }}
-input[type=password] {{ width: 100%; padding: 10px 12px; font: inherit; color: inherit;
-  background: transparent; border: 1px solid var(--line); border-radius: 8px; }}
-input[type=password]:focus {{ outline: 2px solid var(--accent); outline-offset: 1px; }}
-.remember {{ display: flex; gap: 8px; align-items: center; margin: 14px 0 20px;
-  font-size: .9rem; color: var(--muted); }}
-button {{ width: 100%; padding: 10px; font: inherit; font-weight: 600; border: 0;
-  border-radius: 8px; background: var(--accent); color: var(--accent-text); cursor: pointer; }}
-.error {{ color: var(--error); font-size: .9rem; margin: -8px 0 16px; }}
-code {{ font-size: .85em; }}
+body {{ margin: 0; min-height: 100vh; display: flex; flex-direction: column; align-items: center;
+  justify-content: center; gap: 18px; padding: 24px 16px; color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  background: radial-gradient(1200px 600px at 15% -10%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 60%),
+    radial-gradient(900px 500px at 110% 110%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 60%),
+    linear-gradient(180deg, var(--bg), var(--bg2)); background-attachment: fixed; }}
+main {{ width: 100%; max-width: 380px; background: var(--card); border: 1px solid var(--line);
+  border-radius: 16px; padding: 28px 24px 22px; backdrop-filter: blur(8px);
+  box-shadow: 0 1px 2px rgba(0,0,0,.06), 0 12px 40px rgba(0,0,0,.10); }}
+main.shake {{ animation: shake .35s ease-in-out; }}
+@keyframes shake {{ 20%, 60% {{ transform: translateX(-6px); }} 40%, 80% {{ transform: translateX(6px); }} }}
+@media (prefers-reduced-motion: reduce) {{ main.shake {{ animation: none; }} }}
+.brand {{ display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }}
+.mark {{ width: 40px; height: 40px; border-radius: 11px; background: var(--accent); display: grid;
+  place-items: center; flex: none; box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 40%, transparent); }}
+.brand h1 {{ margin: 0; font-size: 1.2rem; line-height: 1.2; }}
+.brand .host {{ color: var(--muted); font-size: .85rem; }}
+.lead {{ margin: 0 0 18px; color: var(--muted); font-size: .92rem; }}
+label {{ display: block; font-size: .88rem; font-weight: 600; margin-bottom: 6px; }}
+.field {{ position: relative; }}
+input[type=password], input[type=text] {{ width: 100%; padding: 11px 44px 11px 12px; font: inherit;
+  color: inherit; background: var(--field); border: 1px solid var(--line); border-radius: 10px; }}
+input:focus {{ outline: 2px solid var(--accent); outline-offset: 1px; border-color: transparent; }}
+.eye {{ position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 34px; height: 34px;
+  border: 0; border-radius: 8px; background: transparent; color: var(--muted); cursor: pointer;
+  display: grid; place-items: center; }}
+.eye:hover {{ color: var(--text); background: color-mix(in srgb, var(--text) 8%, transparent); }}
+.caps {{ display: none; color: var(--warn); font-size: .82rem; margin-top: 6px; }}
+.caps.on {{ display: block; }}
+.remember {{ display: flex; gap: 8px; align-items: center; margin: 14px 0 18px; font-size: .9rem;
+  color: var(--muted); font-weight: 400; cursor: pointer; }}
+.remember input {{ accent-color: var(--accent); width: 16px; height: 16px; }}
+button.go {{ width: 100%; padding: 11px; font: inherit; font-weight: 650; border: 0; border-radius: 10px;
+  background: var(--accent); color: var(--accent-text); cursor: pointer; transition: background .15s; }}
+button.go:hover {{ background: var(--accent-strong); }}
+button.go:disabled {{ opacity: .7; cursor: progress; }}
+.error {{ color: var(--error); font-size: .9rem; margin: 0 0 14px; font-weight: 600; }}
+details {{ margin-top: 18px; border-top: 1px solid var(--line); padding-top: 12px; font-size: .88rem; color: var(--muted); }}
+summary {{ cursor: pointer; color: var(--text); font-weight: 600; }}
+details p {{ margin: 10px 0 6px; }}
+.cmd {{ display: flex; align-items: center; gap: 6px; background: var(--code); border: 1px solid var(--line);
+  border-radius: 8px; padding: 6px 6px 6px 10px; }}
+.cmd code {{ flex: 1; font: .8rem/1.45 ui-monospace, SFMono-Regular, Menlo, monospace;
+  white-space: pre-wrap; word-break: break-all; color: var(--text); }}
+.cmd button {{ flex: none; font: inherit; font-size: .78rem; padding: 4px 8px; border-radius: 6px;
+  border: 1px solid var(--line); background: var(--field); color: var(--text); cursor: pointer; }}
+footer {{ color: var(--muted); font-size: .8rem; text-align: center; }}
+footer a {{ color: inherit; }}
+.sr {{ position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }}
 </style></head>
-<body><main>
-<h1>NemoClaw</h1>
-<p>Enter the web-terminal password. It was printed once in <code>docker logs</code>;
-see it again with <code>docker exec nemoclaw cat /nemoclaw-data/.ttyd-credentials</code>.</p>
-<form method="post" action="{action}">
-{error}
-<label for="password">Password</label>
-<input id="password" name="password" type="password" autocomplete="current-password" autofocus required>
-<input type="hidden" name="next" value="{next}">
-<input type="hidden" name="hash" id="hash" value="">
-<label class="remember"><input type="checkbox" name="remember" value="1" checked> Remember this browser for 30 days</label>
-<button type="submit">Log in</button>
-</form>
+<body>
+<main id="card"{shake}>
+  <div class="brand">
+    <div class="mark" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 32 32"><path d="M9 23V9l14 14V9" stroke="currentColor" stroke-width="3.2" fill="none" stroke-linecap="round" stroke-linejoin="round" style="color:var(--accent-text)"/></svg></div>
+    <div><h1>NemoClaw</h1><div class="host">{host}</div></div>
+  </div>
+  <p class="lead">One login for the web terminal and your agents' dashboards.</p>
+  <form method="post" action="{action}" id="form">
+    {error}
+    <label for="password">Password</label>
+    <div class="field">
+      <input id="password" name="password" type="password" autocomplete="current-password" autofocus required>
+      <button type="button" class="eye" id="eye" aria-label="Show password" aria-pressed="false">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+      </button>
+    </div>
+    <div class="caps" id="caps" role="status">Caps Lock is on</div>
+    <input type="hidden" name="next" value="{next}">
+    <input type="hidden" name="hash" id="hash" value="">
+    <label class="remember"><input type="checkbox" name="remember" value="1" checked> Remember this browser for 30 days</label>
+    <button type="submit" class="go" id="go">Log in</button>
+  </form>
+  <details>
+    <summary>Where is my password?</summary>
+    <p>It was printed once when the container first started:</p>
+    <div class="cmd"><code>docker logs nemoclaw | grep -A1 "Web login password"</code><button type="button" data-copy>Copy</button></div>
+    <p>Or read it from the data directory:</p>
+    <div class="cmd"><code>docker exec nemoclaw cat /nemoclaw-data/.ttyd-credentials</code><button type="button" data-copy>Copy</button></div>
+    <p>Set your own with <code>-e TTYD_PASS=...</code> and recreate the container.</p>
+  </details>
 </main>
-<script>document.getElementById("hash").value = location.hash;</script>
+<footer>{version}<a href="https://github.com/Shmayro/nemoclaw" target="_blank" rel="noopener">shmayro/nemoclaw</a> · community image, not an official NVIDIA product</footer>
+<script>
+document.getElementById("hash").value = location.hash;
+const pw = document.getElementById("password"), eye = document.getElementById("eye");
+eye.addEventListener("click", () => {{
+  const show = pw.type === "password";
+  pw.type = show ? "text" : "password";
+  eye.setAttribute("aria-pressed", String(show));
+  eye.setAttribute("aria-label", show ? "Hide password" : "Show password");
+  pw.focus();
+}});
+const caps = document.getElementById("caps");
+["keydown", "keyup"].forEach(t => pw.addEventListener(t, e => {{
+  if (e.getModifierState) caps.classList.toggle("on", e.getModifierState("CapsLock"));
+}}));
+document.getElementById("form").addEventListener("submit", () => {{
+  const go = document.getElementById("go"); go.disabled = true; go.textContent = "Logging in…";
+}});
+document.querySelectorAll("[data-copy]").forEach(b => b.addEventListener("click", async () => {{
+  const text = b.previousElementSibling.textContent;
+  try {{ await navigator.clipboard.writeText(text); }} catch (e) {{
+    const r = document.createRange(); r.selectNodeContents(b.previousElementSibling);
+    const s = getSelection(); s.removeAllRanges(); s.addRange(r); document.execCommand("copy"); s.removeAllRanges();
+  }}
+  b.textContent = "Copied"; setTimeout(() => b.textContent = "Copy", 1500);
+}}));
+</script>
 </body></html>
 """
 
 
-def login_page(next_path, failed=False):
-    error = '<div class="error" role="alert">Wrong password.</div>' if failed else ""
+def login_page(next_path, host="", failed=False):
+    error = '<div class="error" role="alert">Wrong password. Try again.</div>' if failed else ""
+    version = f"NemoClaw {html.escape(NEMOCLAW_VERSION)} · " if NEMOCLAW_VERSION else ""
     body = LOGIN_PAGE.format(
-        action=LOGIN_PATH, next=html.escape(next_path, quote=True), error=error
+        action=LOGIN_PATH,
+        next=html.escape(next_path, quote=True),
+        error=error,
+        shake=' class="shake"' if failed else "",
+        host=html.escape(host),
+        version=version,
     ).encode()
     return response("200 OK", body, "text/html; charset=utf-8")
 
@@ -275,8 +371,9 @@ def upstream_head(lines, headers, local_port=None):
 
 async def login(method, target, headers, reader):
     query = parse_qs(urlsplit(target).query)
+    host = dict(headers).get(b"host", b"").decode("latin-1")
     if method != "POST":
-        return login_page(safe_next(query.get("next", ["/"])[0]))
+        return login_page(safe_next(query.get("next", ["/"])[0]), host)
     length = int(dict(headers).get(b"content-length", b"0") or 0)
     if length > MAX_FORM:
         return BAD_REQUEST
@@ -285,7 +382,7 @@ async def login(method, target, headers, reader):
     password = form.get("password", [""])[0].encode()
     if not hmac.compare_digest(password, PASSWORD):
         await asyncio.sleep(1)  # slows down guessing
-        return login_page(next_path, failed=True)
+        return login_page(next_path, host, failed=True)
     remember = form.get("remember", [""])[0] == "1"
     seconds = REMEMBER_SECONDS if remember else SESSION_SECONDS
     cookie = f"{COOKIE}={make_session(seconds)}; Path=/; HttpOnly; SameSite=Lax"
