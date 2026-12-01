@@ -384,7 +384,8 @@ async def login(method, target, headers, reader):
     length = int(dict(headers).get(b"content-length", b"0") or 0)
     if length > MAX_FORM:
         return BAD_REQUEST
-    form = parse_qs((await reader.readexactly(length)).decode("utf-8", "replace"))
+    body = await asyncio.wait_for(reader.readexactly(length), HEADER_TIMEOUT)
+    form = parse_qs(body.decode("utf-8", "replace"))
     next_path = safe_next(form.get("next", ["/"])[0])
     password = form.get("password", [""])[0].encode()
     if not hmac.compare_digest(password, PASSWORD):
@@ -447,7 +448,7 @@ async def handle(client_reader, client_writer, open_upstream, local_port=None):
             await forward(client_reader, client_writer, open_upstream, lines, headers, local_port)
             return
         await client_writer.drain()
-    except (ConnectionError, asyncio.IncompleteReadError, ValueError):
+    except (ConnectionError, asyncio.IncompleteReadError, asyncio.TimeoutError, ValueError):
         pass
     finally:
         try:
