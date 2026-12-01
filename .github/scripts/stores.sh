@@ -77,7 +77,9 @@ sync() {
   for entry in "$umbrel_dir"/*; do
     name="$(basename "$entry")"
     if [ -d "$entry" ]; then
-      rsync -a --delete "$entry/" "$dest/$name/"
+      # --checksum: a bump keeps the file size and a fresh clone can share the
+      # mtime second, which rsync's quick check would take as unchanged.
+      rsync -a --checksum --delete "$entry/" "$dest/$name/"
     else
       cp "$entry" "$dest/$name"
     fi
