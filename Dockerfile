@@ -79,6 +79,10 @@ COPY env.sh /usr/local/lib/nemoclaw-image/env.sh
 ENV BASH_ENV=/usr/local/lib/nemoclaw-image/env.sh
 RUN ln -s /usr/local/lib/nemoclaw-image/env.sh /etc/profile.d/00-nemoclaw-data.sh \
     && sed -i '1i . /usr/local/lib/nemoclaw-image/env.sh' /etc/bash.bashrc
+# `docker exec nemoclaw openshell ...` runs no shell: a bash wrapper ahead of
+# it in PATH gives it those paths too (the nemoclaw command already is one).
+RUN printf '#!/bin/bash\nexec /usr/local/bin/openshell "$@"\n' > /root/.local/bin/openshell \
+    && chmod 755 /root/.local/bin/openshell
 
 COPY supervisord.conf /etc/supervisor/conf.d/supervisord.conf
 COPY ttyd-wrapper.sh /usr/bin/ttyd-wrapper.sh

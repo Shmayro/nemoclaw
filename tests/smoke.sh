@@ -252,6 +252,11 @@ for shell in 'bash -c' 'bash -lc' 'bash -ic'; do
   [ "$got" = "$CUSTOM/home $CUSTOM/bin/openshell-sandbox" ] \
     || fail "docker exec ${shell}: HOME and sandbox binary are '${got}', expected under ${CUSTOM}"
 done
+# Direct execs (no shell) must use the moved HOME as well.
+docker exec "$NAME" nemoclaw list >/dev/null 2>&1 || true
+docker exec "$NAME" openshell sandbox list >/dev/null 2>&1 || true
+[ "$(docker exec "$NAME" bash -c 'command -v openshell')" = /root/.local/bin/openshell ] \
+  || fail "openshell is not reached through its wrapper"
 [ -z "$(docker exec "$NAME" find /nemoclaw-data -mindepth 1 -print -quit)" ] \
   || fail "something was written to /nemoclaw-data although NEMOCLAW_DATA moved it"
 [ "$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/nemoclaw-data"}}x{{end}}{{end}}' "$NAME")" = "" ] \
