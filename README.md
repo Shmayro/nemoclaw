@@ -114,7 +114,8 @@ Keys can be typed in the terminal (hidden), or passed to the container. Any envi
 | `NEMOCLAW_PROVIDER`, `NEMOCLAW_MODEL` | from the key | Provider and model for that start: `build` (NVIDIA), `openrouter`, `openai`, `anthropic`, `gemini`, `ollama` |
 | `NEMOCLAW_SANDBOX_NAME` | `my-assistant` | Name of the first sandbox |
 | `NEMOCLAW_OLLAMA_URL` | `http://127.0.0.1:11434` | Where the first run looks for Ollama |
-| `DASHBOARD_PORT` | `7682` (terminal port + 1) | Port serving the agent's dashboard behind the login; `off` to disable |
+| `DASHBOARD_PORT` | `7682` (terminal port + 1) | Port serving the agent's dashboard behind the login |
+| `NEMOCLAW_DASHBOARDS` | | `off` turns the dashboard ports off |
 | `NEMOCLAW_HOST` | this host's LAN address | Host name used in the printed dashboard link |
 | `SKIP_ONBOARD` | | `1` hides the first-setup reminder in the logs |
 | NemoClaw variables | | Inference and messaging keys, passed through to onboarding (see above) |

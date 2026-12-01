@@ -3,6 +3,7 @@
 # sandbox yet, not skipped before), a reminder while nothing is onboarded,
 # then a login shell. `docker exec -it nemoclaw bash` skips all of this.
 cd "${HOME}" || true
+trap : INT
 case "$(nemoclaw-firstrun status)" in
   onboarded) nemoclaw-firstrun hint ;;
   new | failed) nemoclaw-firstrun guided ;;

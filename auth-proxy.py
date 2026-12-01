@@ -298,9 +298,15 @@ def authorized(headers):
     return bool(session) and valid_session(session)
 
 
+def unsafe_chars(text):
+    return any(c == "\\" or ord(c) < 0x20 or ord(c) == 0x7F for c in text)
+
+
 def safe_next(path):
     """A same-server path to go back to after login, never another site."""
-    if not path.startswith("/") or path.startswith("//") or path.startswith(LOGIN_PATH):
+    parts = urlsplit(path)
+    if (not path.startswith("/") or path.startswith("//") or path.startswith(LOGIN_PATH)
+            or unsafe_chars(path) or parts.scheme or parts.netloc):
         return "/"
     return path
 
@@ -389,7 +395,7 @@ async def login(method, target, headers, reader):
     if remember:
         cookie += f"; Max-Age={REMEMBER_SECONDS}"
     fragment = form.get("hash", [""])[0]
-    fragment = fragment if fragment.startswith("#") else ""
+    fragment = fragment if fragment.startswith("#") and not unsafe_chars(fragment) else ""
     return redirect(next_path + fragment, [f"Set-Cookie: {cookie}"])
 
 

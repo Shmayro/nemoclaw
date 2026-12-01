@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """Show `nemoclaw onboard --events=jsonl` (on stdin) as onboarding steps.
 
-  render-events.py RESULT_FILE [bold green red dim reset]
+  render-events.py [bold green red dim reset]
 
-Writes "<completed|failed|unknown> <sandbox name>" to RESULT_FILE at the end.
 Unknown event types and fields are ignored (the event schema is additive).
 """
 
@@ -27,12 +26,10 @@ TITLES = {
 
 
 def main():
-    result_file = sys.argv[1]
-    bold, green, red, dim, off = (sys.argv[2:7] + [""] * 5)[:5]
+    bold, green, red, dim, off = (sys.argv[1:6] + [""] * 5)[:5]
     start = step_start = time.time()
     shown = set()
     result = "unknown"
-    sandbox = ""
     fd = sys.stdin.fileno()
     pending = b""
     while True:
@@ -56,7 +53,6 @@ def main():
             kind = event.get("type", "")
             payload = event.get("payload") or {}
             context = payload.get("context") or {}
-            sandbox = context.get("sandboxName") or sandbox
             if kind == "state.entered":
                 state = payload.get("state")
                 if state in TITLES and state not in shown:
@@ -77,8 +73,6 @@ def main():
     minutes = (time.time() - start) / 60
     colour = green if result == "completed" else dim
     print(f"{colour}      {result}, {minutes:.0f} min{off}", flush=True)
-    with open(result_file, "w") as f:
-        f.write(f"{result} {sandbox}\n")
 
 
 if __name__ == "__main__":

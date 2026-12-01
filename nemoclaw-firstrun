@@ -145,13 +145,12 @@ dashboard_link() {
 
 # Reads `nemoclaw onboard --events=jsonl` on stdin and prints the steps.
 render_events() {
-  python3 -I -u /usr/local/lib/nemoclaw-image/render-events.py "$1" "$B" "$G" "$R" "$D" "$N"
+  python3 -I -u /usr/local/lib/nemoclaw-image/render-events.py "$B" "$G" "$R" "$D" "$N"
 }
 
 # run_onboard AGENT PROVIDER MODE(guided|auto): needs the provider key exported.
 run_onboard() {
-  local agent="$1" provider="$2" mode="$3" rc result_file
-  result_file="$(mktemp)"
+  local agent="$1" provider="$2" mode="$3" rc
   echo running >"$STATE_FILE"
   echo $$ >"$PID_FILE"
   {
@@ -160,7 +159,7 @@ run_onboard() {
   export NEMOCLAW_AGENT="$agent" NEMOCLAW_PROVIDER="$provider"
   if [ "$mode" = guided ]; then
     nemoclaw onboard --non-interactive --yes-i-accept-third-party-software \
-      --agent "$agent" --events=jsonl 9>&- 2>>"$LOG" | render_events "$result_file"
+      --agent "$agent" --events=jsonl 9>&- 2>>"$LOG" | render_events
     rc=${PIPESTATUS[0]}
   else
     # Docker logs get NemoClaw's own progress; the log file keeps a copy.
@@ -168,7 +167,7 @@ run_onboard() {
       --agent "$agent" 9>&- 2>&1 | tee -a "$LOG"
     rc=${PIPESTATUS[0]}
   fi
-  rm -f "$PID_FILE" "$result_file"
+  rm -f "$PID_FILE"
   if [ "$rc" -eq 0 ] && onboarded; then
     echo done >"$STATE_FILE"
     return 0
@@ -338,7 +337,9 @@ guided() {
   if ! flock -n 9; then
     echo "${Y}An onboarding is already running${N} (started from the container settings or another tab)."
     echo "Following its log; Ctrl-C to get a shell."
+    trap : INT
     tail -n 20 -f "$LOG" --pid="$(cat "$PID_FILE" 2>/dev/null || echo 1)" 2>/dev/null
+    trap - INT
     onboarded && print_ready
     return 0
   fi
