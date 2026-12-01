@@ -1,5 +1,6 @@
 # documentation: https://github.com/Shmayro/nemoclaw
 # slogan: NVIDIA NemoClaw in one container: web terminal with a login, AI agents (OpenClaw, Hermes, Deep Agents) in OpenShell sandboxes.
+# category: ai
 # tags: ai, agents, nemoclaw, openclaw, hermes, nvidia, llm, terminal
 # logo: svgs/nemoclaw.svg
 # port: 7681

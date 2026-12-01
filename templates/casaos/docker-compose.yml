@@ -68,6 +68,8 @@ services:
             en_us: First agent dashboard, behind the same login (host network).
 
 x-casaos:
+  id: com.github.shmayro.nemoclaw
+  version: "0.0.145"
   architectures:
     - amd64
     - arm64
