@@ -1,0 +1,38 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>NemoClaw</Name>
+  <Repository>shmayro/nemoclaw</Repository>
+  <Registry>https://hub.docker.com/r/shmayro/nemoclaw</Registry>
+  <Network>host</Network>
+  <MyIP/>
+  <Shell>bash</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/Shmayro/nemoclaw/issues</Support>
+  <Project>https://github.com/Shmayro/nemoclaw</Project>
+  <Overview>NVIDIA NemoClaw runs AI agents (OpenClaw, Hermes, LangChain Deep Agents) in OpenShell sandboxes. This container gives you its CLI and a browser terminal with a login: on first open it asks which agent, which provider (NVIDIA free key, OpenRouter, OpenAI, Ollama) and your key, then builds the sandbox. Rebuilt and tested on every NemoClaw release.&#xD;
+&#xD;
+The web login password is printed once in the container log on first start, and kept in /mnt/user/appdata/nemoclaw/.ttyd-credentials.&#xD;
+&#xD;
+Needs at least 8 GB RAM and 25 GB free disk. The Docker socket gives this container root on the server: NemoClaw creates its sandboxes as containers on the server's Docker. The data path must be the same on both sides (Host Path = Container Path = NEMOCLAW_DATA); keep it on the array or a pool, never in RAM.</Overview>
+  <Category>AI: Tools: Productivity:</Category>
+  <WebUI>http://[IP]:7681/</WebUI>
+  <TemplateURL>https://raw.githubusercontent.com/Shmayro/nemoclaw/main/templates/unraid/nemoclaw.xml</TemplateURL>
+  <Icon>https://raw.githubusercontent.com/Shmayro/nemoclaw/main/templates/nemoclaw.png</Icon>
+  <ExtraParams>--restart unless-stopped</ExtraParams>
+  <PostArgs/>
+  <CPUset/>
+  <Requires>At least 8 GB RAM and 25 GB free disk. Host networking and the Docker socket (root on the server).</Requires>
+  <Config Name="Data (same path on both sides)" Target="/mnt/user/appdata/nemoclaw" Default="/mnt/user/appdata/nemoclaw" Mode="rw" Description="Keys, agent state and the web login password. Host path and container path must be identical, and equal to NEMOCLAW_DATA." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/nemoclaw</Config>
+  <Config Name="NEMOCLAW_DATA" Target="NEMOCLAW_DATA" Default="/mnt/user/appdata/nemoclaw" Mode="" Description="The data path above. Change both together." Type="Variable" Display="advanced" Required="true" Mask="false">/mnt/user/appdata/nemoclaw</Config>
+  <Config Name="Docker socket" Target="/var/run/docker.sock" Default="/var/run/docker.sock" Mode="rw" Description="NemoClaw creates its sandboxes with the server's Docker. Gives this container root on the server." Type="Path" Display="advanced" Required="true" Mask="false">/var/run/docker.sock</Config>
+  <Config Name="Web login password" Target="TTYD_PASS" Default="" Mode="" Description="Leave empty: a password is generated and printed once in the log." Type="Variable" Display="always" Required="false" Mask="true"/>
+  <Config Name="Agent (zero-question start)" Target="NEMOCLAW_AGENT" Default="|openclaw|hermes|langchain-deepagents-code" Mode="" Description="Optional, with a key below: onboard on first start without questions. Empty: the web terminal asks." Type="Variable" Display="always" Required="false" Mask="false"/>
+  <Config Name="Provider" Target="NEMOCLAW_PROVIDER" Default="|build|openrouter|openai|anthropic|gemini|ollama" Mode="" Description="Optional. Empty: follows from the key. build is NVIDIA Endpoints." Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="Model" Target="NEMOCLAW_MODEL" Default="" Mode="" Description="Optional model for that provider." Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="NVIDIA API key" Target="NVIDIA_API_KEY" Default="" Mode="" Description="Free key from build.nvidia.com." Type="Variable" Display="always" Required="false" Mask="true"/>
+  <Config Name="OpenRouter API key" Target="OPENROUTER_API_KEY" Default="" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="true"/>
+  <Config Name="OpenAI API key" Target="OPENAI_API_KEY" Default="" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="true"/>
+  <Config Name="Anthropic API key" Target="ANTHROPIC_API_KEY" Default="" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="true"/>
+  <Config Name="Gemini API key" Target="GEMINI_API_KEY" Default="" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="true"/>
+  <Config Name="Web terminal port" Target="TTYD_PORT" Default="7681" Mode="" Description="Login page and web terminal (host network). Agent dashboards use the next ports (7682, ...)." Type="Variable" Display="advanced" Required="false" Mask="false">7681</Config>
+</Container>

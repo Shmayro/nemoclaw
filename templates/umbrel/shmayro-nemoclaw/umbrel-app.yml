@@ -1,0 +1,36 @@
+manifestVersion: 1
+id: shmayro-nemoclaw
+name: NemoClaw
+tagline: NVIDIA NemoClaw AI agents in sandboxes, with a web terminal
+icon: https://raw.githubusercontent.com/Shmayro/nemoclaw/main/templates/nemoclaw.png
+category: ai
+version: "0.0.145"
+port: 7681
+description: >-
+  NVIDIA NemoClaw runs AI agents (OpenClaw, Hermes, LangChain Deep Agents)
+  inside OpenShell sandboxes. This app gives you its CLI and a browser terminal:
+  on first open it asks which agent, which provider (NVIDIA free key,
+  OpenRouter, OpenAI, Ollama) and your key, then builds the sandbox (5 to 15
+  minutes the first time) and gives you a link to its dashboard.
+
+
+  Login: the password is generated on first start. Find it in the app's logs
+  (Settings > Troubleshoot), or in app-data/shmayro-nemoclaw/data/.ttyd-credentials.
+
+
+  Needs at least 8 GB RAM and 25 GB free disk. The app uses the device's Docker
+  to create its sandboxes, which gives it root on the device: install it only if
+  you trust NemoClaw with that.
+developer: NVIDIA (NemoClaw), Shmayro (image)
+website: https://github.com/NVIDIA/NemoClaw
+submitter: Shmayro
+submission: https://github.com/Shmayro/nemoclaw
+repo: https://github.com/Shmayro/nemoclaw
+support: https://github.com/Shmayro/nemoclaw/issues
+gallery: []
+releaseNotes: >-
+  NemoClaw v0.0.145, rebuilt and tested daily. See https://github.com/Shmayro/nemoclaw.
+dependencies: []
+path: ""
+defaultUsername: ""
+defaultPassword: ""

@@ -1,8 +1,13 @@
 #!/bin/bash
 set -e
 
-NEMOCLAW_DATA="/nemoclaw-data"
-# HOME is /nemoclaw-data/home (set in the Dockerfile): everything NemoClaw,
+# NEMOCLAW_DATA (default /nemoclaw-data), HOME and the sandbox binary path.
+. /usr/local/lib/nemoclaw-image/env.sh
+case "${NEMOCLAW_DATA}" in
+  /?*) ;;
+  *) echo "NEMOCLAW_DATA must be an absolute path other than /, got '${NEMOCLAW_DATA}'." >&2; exit 1 ;;
+esac
+# HOME is ${NEMOCLAW_DATA}/home (env.sh): everything NemoClaw,
 # OpenShell and the agents keep under $HOME (credentials, sandboxes, gateway
 # config) lives in the volume as real directories (NemoClaw refuses symlinked
 # state paths), while the CLI itself ships in the image, so a new image
@@ -16,7 +21,7 @@ for f in .bashrc .profile; do
   [ -e "${HOME}/${f}" ] || cp "/etc/skel/${f}" "${HOME}/${f}"
 done
 
-# Volumes from images built before 2026-11 kept state in /nemoclaw-data/.nemoclaw
+# Volumes from images built before 2026-11 kept state in <data>/.nemoclaw
 # with a copy of the NemoClaw CLI in it, which froze the CLI at the first
 # version a user installed. Move the state into the new HOME and drop that copy.
 if [ -d "${NEMOCLAW_DATA}/.nemoclaw" ] && [ ! -e "${NEMOCLAW_CONFIG_DIR}" ]; then
@@ -79,7 +84,7 @@ if [ ! -S /var/run/docker.sock ]; then
   echo "Usage:"
   echo "  docker run -d --network host \\"
   echo "    -v /var/run/docker.sock:/var/run/docker.sock \\"
-  echo "    -v /nemoclaw-data:/nemoclaw-data \\"
+  echo "    -v ${NEMOCLAW_DATA}:${NEMOCLAW_DATA} \\"
   echo "    --name nemoclaw shmayro/nemoclaw"
   echo ""
   echo "Web terminal is still available at http://localhost:7681"
@@ -92,7 +97,8 @@ fi
 # OpenShell runs each sandbox as a host container and bind-mounts files into
 # it (its supervisor binary, TLS client files, tokens) by the path they have
 # here, which the host Docker resolves on the host. So the data directory must
-# be mounted at the same path on both sides (-v /nemoclaw-data:/nemoclaw-data)
+# be mounted at the same path on both sides (-v /nemoclaw-data:/nemoclaw-data,
+# or the NEMOCLAW_DATA path)
 # and the supervisor binary must live in it.
 mkdir -p "${NEMOCLAW_DATA}/bin"
 cmp -s /usr/local/bin/openshell-sandbox "${NEMOCLAW_OPENSHELL_SANDBOX_BIN}" \
@@ -101,7 +107,7 @@ if [ -S /var/run/docker.sock ] && [ "$(nemoclaw-firstrun check-mount)" = mismatc
   echo "============================================"
   echo "WARNING: ${NEMOCLAW_DATA} is not mounted from the same path on the host."
   echo "NemoClaw's sandboxes cannot start this way. Run the container with:"
-  echo "  -v /nemoclaw-data:/nemoclaw-data"
+  echo "  -v ${NEMOCLAW_DATA}:${NEMOCLAW_DATA}"
   echo "(a host directory at the same path, instead of a named volume)."
   echo "Moving from a named volume: see 'Your data' in the README."
   echo "============================================"

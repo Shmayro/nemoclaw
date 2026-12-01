@@ -55,7 +55,8 @@ AUTH_OFF = os.environ.get("TTYD_AUTH", "") == "none"
 DASHBOARDS_OFF = os.environ.get("NEMOCLAW_DASHBOARDS", "") == "off"
 DASHBOARD_PORT = int(os.environ.get("DASHBOARD_PORT", "") or PORT + 1)
 FIRST_DASHBOARD = 18789
-SANDBOXES = os.path.join(os.environ.get("HOME", "/nemoclaw-data/home"), ".nemoclaw", "sandboxes.json")
+DATA_DIR = os.environ.get("NEMOCLAW_DATA", "/nemoclaw-data")
+SANDBOXES = os.path.join(os.environ.get("HOME", DATA_DIR + "/home"), ".nemoclaw", "sandboxes.json")
 MAX_HEADER = 32 * 1024
 MAX_FORM = 4096
 HEADER_TIMEOUT = 30
@@ -214,7 +215,7 @@ footer a {{ color: inherit; }}
     <p>It was printed once when the container first started:</p>
     <div class="cmd"><code>docker logs nemoclaw | grep -A1 "Web login password"</code><button type="button" data-copy>Copy</button></div>
     <p>Or read it from the data directory:</p>
-    <div class="cmd"><code>docker exec nemoclaw cat /nemoclaw-data/.ttyd-credentials</code><button type="button" data-copy>Copy</button></div>
+    <div class="cmd"><code>docker exec nemoclaw cat {credentials_path}</code><button type="button" data-copy>Copy</button></div>
     <p>Set your own with <code>-e TTYD_PASS=...</code> and recreate the container.</p>
   </details>
 </main>
@@ -259,6 +260,7 @@ def login_page(next_path, host="", failed=False):
         shake=' class="shake"' if failed else "",
         host=html.escape(host),
         version=version,
+        credentials_path=html.escape(os.path.join(DATA_DIR, ".ttyd-credentials")),
     ).encode()
     return response("200 OK", body, "text/html; charset=utf-8")
 

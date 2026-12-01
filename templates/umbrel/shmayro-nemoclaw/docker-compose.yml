@@ -1,0 +1,19 @@
+version: "3.7"
+
+services:
+  # Host networking, no app_proxy: NemoClaw reaches its OpenShell gateway on
+  # localhost, and the image has its own login page on port 7681.
+  web:
+    image: shmayro/nemoclaw:latest
+    network_mode: host
+    restart: on-failure
+    stop_grace_period: 1m
+    volumes:
+      # NemoClaw creates its sandboxes as containers on umbrelOS's Docker.
+      # This gives the app root on the device.
+      - /var/run/docker.sock:/var/run/docker.sock
+      # Same path on both sides: sandboxes mount files from it by path.
+      - ${APP_DATA_DIR}/data:${APP_DATA_DIR}/data
+    environment:
+      NEMOCLAW_DATA: ${APP_DATA_DIR}/data
+      NEMOCLAW_HOST: ${DEVICE_DOMAIN_NAME}

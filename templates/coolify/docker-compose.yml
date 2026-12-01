@@ -1,0 +1,44 @@
+# documentation: https://github.com/Shmayro/nemoclaw
+# slogan: NVIDIA NemoClaw in one container: web terminal with a login, AI agents (OpenClaw, Hermes, Deep Agents) in OpenShell sandboxes.
+# category: ai
+# tags: ai, agents, nemoclaw, openclaw, hermes, nvidia, llm, terminal
+# logo: svgs/nemoclaw.svg
+# port: 7681
+#
+# Host networking and the Docker socket are required: NemoClaw creates its
+# sandboxes as containers on this server's Docker and reaches its gateway on
+# localhost. The socket gives this container root on the server.
+# Needs 8 GB RAM and 25 GB free disk at least.
+# The web login password is printed once in the logs on first start, and kept
+# in /nemoclaw-data/.ttyd-credentials on the server.
+# Open http://<server>:7681 (Coolify's proxy is not used: host networking).
+
+services:
+  nemoclaw:
+    image: shmayro/nemoclaw:latest
+    restart: unless-stopped
+    network_mode: host
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      # Same path on both sides, a host folder (never a named volume):
+      # sandboxes are host containers that mount files from it by path.
+      - /nemoclaw-data:/nemoclaw-data
+    environment:
+      # Leave empty for a generated password (see the logs).
+      - TTYD_PASS=${TTYD_PASS:-}
+      # Optional zero-question start: an agent and a provider key.
+      # openclaw, hermes or langchain-deepagents-code
+      - NEMOCLAW_AGENT=${NEMOCLAW_AGENT:-}
+      # build (NVIDIA), openrouter, openai, anthropic, gemini, ollama; empty: from the key
+      - NEMOCLAW_PROVIDER=${NEMOCLAW_PROVIDER:-}
+      - NEMOCLAW_MODEL=${NEMOCLAW_MODEL:-}
+      - NVIDIA_API_KEY=${NVIDIA_API_KEY:-}
+      - OPENROUTER_API_KEY=${OPENROUTER_API_KEY:-}
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+    healthcheck:
+      test: ["CMD-SHELL", "curl -so /dev/null -w '%{http_code}' http://localhost:7681 | grep -qE '^(200|401)$'"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
