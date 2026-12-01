@@ -14,6 +14,7 @@
 # The Unraid XML carries no version (Community Apps reads it from the repo and
 # the image tag is `latest`), Coolify and TrueNAS use `latest`: none are bumped.
 set -euo pipefail
+shopt -s inherit_errexit 2>/dev/null || true
 
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 casaos="$root/templates/casaos/docker-compose.yml"
@@ -107,9 +108,17 @@ push_main() { # dir
 release() {
   local version="${1:-}" repo="${UMBREL_APPS_REPO:-Shmayro/umbrel-apps}"
   [ "${GITHUB_ACTIONS:-}" = true ] || die "release commits in this checkout: CI only"
-  [ "${DRY_RUN:-0}" = 1 ] && echo "Dry run: nothing is pushed"
+  local changed synced
+  if [ "${DRY_RUN:-0}" = 1 ]; then
+    echo "Dry run: nothing is pushed"
+  else
+    # A rerun keeps its old GITHUB_SHA: bump what main holds now.
+    git -C "$root" fetch -q origin main
+    git -C "$root" checkout -q --detach FETCH_HEAD
+  fi
 
-  if [ "$(bump "$version")" = changed ]; then
+  changed="$(bump "$version")"
+  if [ "$changed" = changed ]; then
     git -C "$root" diff
     git -C "$root" add templates
     git -C "$root" "${bot[@]}" commit -qm "chore(templates): store apps on NemoClaw v${version}"
@@ -133,7 +142,8 @@ release() {
   else
     die "UMBREL_APPS_TOKEN is not set: cannot update ${repo}"
   fi
-  if [ "$(sync "$work/store")" = changed ]; then
+  synced="$(sync "$work/store")"
+  if [ "$synced" = changed ]; then
     git -C "$work/store" add -A
     git -C "$work/store" diff --cached
     git -C "$work/store" "${bot[@]}" commit -qm "NemoClaw v${version} (from Shmayro/nemoclaw@$(git -C "$root" rev-parse --short HEAD))"
