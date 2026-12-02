@@ -244,6 +244,14 @@ jobs:
           short-description: NVIDIA NemoClaw in one docker run. Web terminal with login, rebuilt and tested on every release
           readme-filepath: ./README.md
 
+      # Last, so the stores only move once `latest` and X.Y.Z are fully published.
+      - name: Bump the store templates and sync the Umbrel store
+        if: steps.ready.outputs.go == 'true' && matrix.channel == 'stable'
+        env:
+          VERSION: ${{ needs.resolve.outputs.stable_version }}
+          UMBREL_APPS_DEPLOY_KEY: ${{ secrets.UMBREL_APPS_DEPLOY_KEY }}
+        run: .github/scripts/stores.sh release "$VERSION"
+
   report-failure:
     needs: [resolve, build, publish]
     if: failure() && github.event_name != 'pull_request'

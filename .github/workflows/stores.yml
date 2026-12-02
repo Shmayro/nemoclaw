@@ -1,0 +1,62 @@
+name: Store templates (dry run)
+
+# Runs the publish job's store step without pushing anything: bumps the
+# templates to NemoClaw's current stable release (or a given version), shows
+# the commits it would make here and on Shmayro/umbrel-apps, and checks the
+# UMBREL_APPS_DEPLOY_KEY secret can push there. The real run is the last step of
+# `publish stable` in docker-publish.yml.
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - templates/**
+      - .github/scripts/stores.sh
+      - .github/workflows/stores.yml
+      - .github/workflows/docker-publish.yml
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'X.Y.Z to bump to (empty: the current stable release)'
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  dry-run:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Store bump unit check (a made-up version, then back)
+        run: |
+          .github/scripts/stores.sh bump 9.8.7 2030-01-02 | grep -qx changed
+          grep -q 'shmayro/nemoclaw:9.8.7' templates/casaos/docker-compose.yml templates/umbrel/shmayro-nemoclaw/docker-compose.yml
+          .github/scripts/stores.sh bump 9.8.7 2030-02-03 | grep -qx unchanged
+          grep -q 'update_at: "2030-01-02"' templates/casaos/docker-compose.yml
+          git checkout -- templates
+          for bad in v1.2.3 1.2 '1.2.3;x'; do
+            if .github/scripts/stores.sh bump "$bad" 2>/dev/null; then echo "accepted '$bad'"; exit 1; fi
+          done
+          git diff --exit-code
+
+      - name: Version to bump to
+        id: v
+        env:
+          INPUT: ${{ inputs.version }}
+          EVENT_NAME: pull_request
+        run: |
+          if [ -n "$INPUT" ]; then
+            echo "version=$INPUT" >>"$GITHUB_OUTPUT"
+          else
+            GITHUB_OUTPUT=resolved.txt .github/scripts/resolve.sh
+            grep '^stable_version=' resolved.txt | sed 's/^stable_//' >>"$GITHUB_OUTPUT"
+          fi
+
+      - name: Dry run of the release step
+        env:
+          DRY_RUN: '1'
+          VERSION: ${{ steps.v.outputs.version }}
+          UMBREL_APPS_DEPLOY_KEY: ${{ secrets.UMBREL_APPS_DEPLOY_KEY }}
+        run: .github/scripts/stores.sh release "$VERSION"

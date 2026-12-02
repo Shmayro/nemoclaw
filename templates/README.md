@@ -21,13 +21,25 @@ the same requirements:
 | Platform | File | Data folder | How to install |
 |---|---|---|---|
 | Unraid | [`unraid/nemoclaw.xml`](unraid/nemoclaw.xml) | `/mnt/user/appdata/nemoclaw` | Docker tab, Add Container, Template: paste the file's raw URL into *Template repositories* (Docker tab, bottom), or wait for Community Apps |
-| CasaOS | [`casaos/docker-compose.yml`](casaos/docker-compose.yml) | `/nemoclaw-data` | App Store, Custom Install, Import, paste the file |
-| Umbrel | [`umbrel/`](umbrel) (a community app store) | `app-data/shmayro-nemoclaw/data` | App Store, Community App Stores, add the store's repository URL |
+| CasaOS | [`casaos/docker-compose.yml`](casaos/docker-compose.yml) | `/DATA/AppData/nemoclaw` | App Store, Custom Install, Import, paste the file |
+| Umbrel | [`umbrel/`](umbrel), published as the community app store [Shmayro/umbrel-apps](https://github.com/Shmayro/umbrel-apps) | `app-data/shmayro-nemoclaw/data` | App Store, Community App Stores, add `https://github.com/Shmayro/umbrel-apps` |
 | Coolify | [`coolify/docker-compose.yml`](coolify/docker-compose.yml) | `/nemoclaw-data` | New resource, Docker Compose Empty, paste the file |
 | TrueNAS SCALE 24.10+ | [`truenas/docker-compose.yml`](truenas/docker-compose.yml) | a dataset, e.g. `/mnt/tank/nemoclaw` | Apps, Discover Apps, Custom App, Install via YAML; replace the dataset path first |
 
 Umbrel's official App Store does not accept apps that mount the Docker socket,
-so NemoClaw is offered there as a community app store (a repository holding the
-contents of `umbrel/`).
+so NemoClaw is offered there as a community app store,
+[Shmayro/umbrel-apps](https://github.com/Shmayro/umbrel-apps), which holds the
+contents of `umbrel/`.
+
+## Versions
+
+The CasaOS and Umbrel apps pin the image to a NemoClaw release (`shmayro/nemoclaw:X.Y.Z`).
+After each fully passing publish of `latest`, the publish workflow bumps their image
+tag and app version (plus CasaOS `update_at` and release notes) to that release,
+commits it here, and syncs `umbrel/` to Shmayro/umbrel-apps
+([`.github/scripts/stores.sh`](../.github/scripts/stores.sh)); the stores then offer
+the update. Do not edit those fields by hand. Unraid, Coolify and TrueNAS follow
+`latest` and carry no version: Community Apps reads the Unraid XML straight from this
+repository.
 
 `nemoclaw.png` / `nemoclaw.svg` is the app icon.
