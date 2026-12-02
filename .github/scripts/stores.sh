@@ -105,7 +105,8 @@ push_main() { # dir
 }
 
 # CI only (it commits in this checkout): bump, commit to main, then sync the
-# Umbrel store. Env: UMBREL_APPS_TOKEN (contents: write on Shmayro/umbrel-apps),
+# Umbrel store. Env: UMBREL_APPS_DEPLOY_KEY (private SSH key of a deploy key
+# with write access on Shmayro/umbrel-apps),
 # UMBREL_APPS_REPO (default Shmayro/umbrel-apps), DRY_RUN=1 to push nothing.
 release() {
   local version="${1:-}" repo="${UMBREL_APPS_REPO:-Shmayro/umbrel-apps}"
@@ -144,13 +145,18 @@ release() {
 
   work="$(mktemp -d)"
   trap 'rm -rf "$work"' EXIT
-  if [ -n "${UMBREL_APPS_TOKEN:-}" ]; then
-    git clone -q "https://x-access-token:${UMBREL_APPS_TOKEN}@github.com/${repo}.git" "$work/store"
+  if [ -n "${UMBREL_APPS_DEPLOY_KEY:-}" ]; then
+    # Deploy key of the store repo (write access to it only), and GitHub's
+    # published host key (api.github.com/meta), so no host is trusted on first use.
+    (umask 077; printf '%s\n' "$UMBREL_APPS_DEPLOY_KEY" >"$work/key")
+    echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" >"$work/known_hosts"
+    export GIT_SSH_COMMAND="ssh -i $work/key -o IdentitiesOnly=yes -o UserKnownHostsFile=$work/known_hosts -o StrictHostKeyChecking=yes"
+    git clone -q "git@github.com:${repo}.git" "$work/store"
   elif [ "${DRY_RUN:-0}" = 1 ]; then
-    echo "::warning::UMBREL_APPS_TOKEN is not set: the push to ${repo} is not checked"
+    echo "::warning::UMBREL_APPS_DEPLOY_KEY is not set: the push to ${repo} is not checked"
     git clone -q "https://github.com/${repo}.git" "$work/store"
   else
-    die "UMBREL_APPS_TOKEN is not set: cannot update ${repo}"
+    die "UMBREL_APPS_DEPLOY_KEY is not set: cannot update ${repo}"
   fi
   synced="$(sync "$work/store")"
   if [ "$synced" = changed ]; then
@@ -160,8 +166,8 @@ release() {
   else
     echo "${repo} already in sync"
   fi
-  # Also on a no-op, so a dry run always checks the token can push.
-  if [ -n "${UMBREL_APPS_TOKEN:-}" ] || [ "${DRY_RUN:-0}" != 1 ]; then
+  # Also on a no-op, so a dry run always checks the key can push.
+  if [ -n "${UMBREL_APPS_DEPLOY_KEY:-}" ] || [ "${DRY_RUN:-0}" != 1 ]; then
     push_main "$work/store"
   fi
 }

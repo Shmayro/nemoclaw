@@ -249,7 +249,7 @@ jobs:
         if: steps.ready.outputs.go == 'true' && matrix.channel == 'stable'
         env:
           VERSION: ${{ needs.resolve.outputs.stable_version }}
-          UMBREL_APPS_TOKEN: ${{ secrets.UMBREL_APPS_TOKEN }}
+          UMBREL_APPS_DEPLOY_KEY: ${{ secrets.UMBREL_APPS_DEPLOY_KEY }}
         run: .github/scripts/stores.sh release "$VERSION"
 
   report-failure:

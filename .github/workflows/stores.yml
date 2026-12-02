@@ -3,7 +3,7 @@ name: Store templates (dry run)
 # Runs the publish job's store step without pushing anything: bumps the
 # templates to NemoClaw's current stable release (or a given version), shows
 # the commits it would make here and on Shmayro/umbrel-apps, and checks the
-# UMBREL_APPS_TOKEN secret can push there. The real run is the last step of
+# UMBREL_APPS_DEPLOY_KEY secret can push there. The real run is the last step of
 # `publish stable` in docker-publish.yml.
 
 on:
@@ -58,5 +58,5 @@ jobs:
         env:
           DRY_RUN: '1'
           VERSION: ${{ steps.v.outputs.version }}
-          UMBREL_APPS_TOKEN: ${{ secrets.UMBREL_APPS_TOKEN }}
+          UMBREL_APPS_DEPLOY_KEY: ${{ secrets.UMBREL_APPS_DEPLOY_KEY }}
         run: .github/scripts/stores.sh release "$VERSION"
