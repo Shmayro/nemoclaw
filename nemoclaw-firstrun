@@ -257,7 +257,11 @@ auto() {
   if run_onboard "$agent" "$provider" auto; then
     echo "============================================"
     echo "First run: onboarding finished. Open the web terminal: it shows how to chat with"
-    echo "your agent and the link to its dashboard."
+    if [ "$agent" = langchain-deepagents-code ]; then
+      echo "your agent (Deep Agents runs in the terminal, it has no dashboard)."
+    else
+      echo "your agent and the link to its dashboard."
+    fi
     echo "============================================"
   else
     echo "============================================"

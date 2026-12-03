@@ -35,7 +35,7 @@ The same image is on GitHub's registry: `ghcr.io/shmayro/nemoclaw` (same tags, s
 
 When the sandbox is ready, the terminal shows two ways to use your agent and offers to start the first one:
 
-- **Chat in the terminal:** `nemoclaw launch my-assistant` (answer `Y` at the end of the first run and it starts by itself). Type `exit` to come back to the shell.
+- **Chat in the terminal:** `nemoclaw launch <name>`, with the sandbox name the terminal prints: `my-assistant` for OpenClaw, `hermes` for Hermes, `deepagents-code` for Deep Agents (answer `Y` at the end of the first run and it starts by itself). Type `exit` to come back to the shell.
 - **Open its dashboard in your browser** (OpenClaw and Hermes): the terminal prints a link such as `http://192.168.1.18:7682/#token=...`. Port 7682 shares the terminal's login, so you are already logged in; the link carries the dashboard's own key, so keep it private. Get it again any time with `nemoclaw-firstrun hint`.
 
 The link uses this host's LAN address; set `NEMOCLAW_HOST` (for example `-e NEMOCLAW_HOST=nas.local`) if you reach it by another name. A second sandbox's dashboard is on 7683, and so on. Every later web-terminal session starts with a one-line reminder of both commands.
@@ -79,7 +79,7 @@ docker run -d --name nemoclaw --network host --restart unless-stopped \
 
 Every tag is built for **amd64 and arm64**, and each architecture is smoke-tested natively before anything is published: the container starts and turns healthy, the web terminal asks for a login and accepts the generated one, the password survives a restart, `nemoclaw` and `openshell` answer, and `nemoclaw onboard` passes all its preflight checks against a real Docker daemon. If any check fails, nothing is published, the previous image stays in place and an issue is opened here.
 
-What is not tested automatically: a full onboarding with a live model key (it would create a sandbox and spend inference). That is checked by hand: OpenClaw and Hermes with NVIDIA Endpoints, and OpenClaw with Ollama on the host, onboarded and answering, including after a container restart (last run 2026-12-01, NemoClaw v0.0.145).
+What is not tested automatically: a full onboarding with a live model key (it would create a sandbox and spend inference). That is checked by hand: OpenClaw and Hermes with NVIDIA Endpoints, and OpenClaw with Ollama on the host, onboarded and answering, including after a container restart (last run 2026-12-01, NemoClaw v0.0.145); LangChain Deep Agents Code with NVIDIA Endpoints, through the guided first run and the zero-question start, answering in `nemoclaw launch` and after a container restart (last run 2026-12-03, NemoClaw v0.0.145).
 
 ## Official installer or this image?
 
@@ -127,7 +127,7 @@ Keys can be typed in the terminal (hidden), or passed to the container. Any envi
 | `NEMOCLAW_DATA` | `/nemoclaw-data` | Data directory; mount it at the same path on the host (see "Why `/nemoclaw-data` on both sides") |
 | `NEMOCLAW_AGENT` | | Set (with a key) to onboard on first start without questions: `openclaw`, `hermes`, `langchain-deepagents-code` |
 | `NEMOCLAW_PROVIDER`, `NEMOCLAW_MODEL` | from the key | Provider and model for that start: `build` (NVIDIA), `openrouter`, `openai`, `anthropic`, `gemini`, `ollama` |
-| `NEMOCLAW_SANDBOX_NAME` | `my-assistant` | Name of the first sandbox |
+| `NEMOCLAW_SANDBOX_NAME` | by agent: `my-assistant` (OpenClaw), `hermes`, `deepagents-code` | Name of the first sandbox |
 | `NEMOCLAW_OLLAMA_URL` | `http://127.0.0.1:11434` | Where the first run looks for Ollama |
 | `DASHBOARD_PORT` | `7682` (terminal port + 1) | First dashboard port behind the login; each further sandbox takes the next one |
 | `NEMOCLAW_DASHBOARDS` | | `off` turns the dashboard ports off |
