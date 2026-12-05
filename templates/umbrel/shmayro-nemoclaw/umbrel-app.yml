@@ -11,7 +11,8 @@ description: >-
   inside OpenShell sandboxes. This app gives you its CLI and a browser terminal:
   on first open it asks which agent, which provider (NVIDIA free key,
   OpenRouter, OpenAI, Ollama) and your key, then builds the sandbox (5 to 15
-  minutes the first time) and gives you a link to its dashboard.
+  minutes the first time) and shows how to chat with the agent in the terminal,
+  with a link to its dashboard for OpenClaw and Hermes.
 
 
   Login: the password is generated on first start. Find it in the app's logs
