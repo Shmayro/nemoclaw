@@ -35,7 +35,7 @@ The same image is on GitHub's registry: `ghcr.io/shmayro/nemoclaw` (same tags, s
 
 When the sandbox is ready, the terminal shows two ways to use your agent and offers to start the first one:
 
-- **Chat in the terminal:** `nemoclaw launch <name>`, with the sandbox name the terminal prints: `my-assistant` for OpenClaw, `hermes` for Hermes, `deepagents-code` for Deep Agents (answer `Y` at the end of the first run and it starts by itself). Type `exit` to come back to the shell.
+- **Chat in the terminal:** `nemoclaw launch <name>`, with the sandbox name the terminal prints: `my-assistant` for OpenClaw, `hermes` for Hermes, `deepagents-code` for Deep Agents (answer `Y` at the end of the first run and it starts by itself). Type `/quit` to come back to the shell (it works in all three agents).
 - **Open its dashboard in your browser** (OpenClaw and Hermes): the terminal prints a link such as `http://192.168.1.18:7682/#token=...`. Port 7682 shares the terminal's login, so you are already logged in; the link carries the dashboard's own key, so keep it private. Get it again any time with `nemoclaw-firstrun hint`.
 
 The link uses this host's LAN address; set `NEMOCLAW_HOST` (for example `-e NEMOCLAW_HOST=nas.local`) if you reach it by another name. A second sandbox's dashboard is on 7683, and so on. Every later web-terminal session starts with a one-line reminder of both commands.

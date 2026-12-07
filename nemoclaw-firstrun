@@ -194,7 +194,7 @@ print_ready() {
   echo ""
   echo "${G}${B}NemoClaw is ready.${N} Your ${agent:-agent} runs in the sandbox '${name}'."
   echo ""
-  echo "  ${B}Chat with it here:${N}   nemoclaw launch ${name}      (exit to come back)"
+  echo "  ${B}Chat with it here:${N}   nemoclaw launch ${name}      (/quit to come back)"
   if [ "$agent" != langchain-deepagents-code ]; then
     url="$(dashboard_link "$name")"
     if [ -n "$url" ]; then
