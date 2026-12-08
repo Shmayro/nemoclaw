@@ -4,7 +4,7 @@
 name: nemoclaw
 services:
   nemoclaw:
-    image: shmayro/nemoclaw:0.0.145
+    image: shmayro/nemoclaw:0.0.147
     container_name: nemoclaw
     restart: unless-stopped
     # NemoClaw reaches its OpenShell gateway on localhost.
@@ -54,10 +54,10 @@ x-casaos:
   architectures:
     - amd64
     - arm64
-  version: "0.0.145"
-  update_at: "2026-12-01"
+  version: "0.0.147"
+  update_at: "2026-12-08"
   release_notes:
-    en_US: NemoClaw v0.0.145.
+    en_US: NemoClaw v0.0.147.
   website: https://github.com/NVIDIA/NemoClaw
   repo: https://github.com/Shmayro/nemoclaw
   support: https://github.com/Shmayro/nemoclaw/issues

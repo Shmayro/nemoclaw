@@ -4,7 +4,7 @@ name: NemoClaw
 tagline: NVIDIA NemoClaw AI agents in sandboxes, with a web terminal
 icon: https://raw.githubusercontent.com/Shmayro/nemoclaw/main/templates/nemoclaw.png
 category: ai
-version: "0.0.145"
+version: "0.0.147"
 port: 7681
 description: >-
   NVIDIA NemoClaw runs AI agents (OpenClaw, Hermes, LangChain Deep Agents)
@@ -30,7 +30,7 @@ repo: https://github.com/Shmayro/nemoclaw
 support: https://github.com/Shmayro/nemoclaw/issues
 gallery: []
 releaseNotes: >-
-  NemoClaw v0.0.145, rebuilt and tested daily. See https://github.com/Shmayro/nemoclaw.
+  NemoClaw v0.0.147, rebuilt and tested daily. See https://github.com/Shmayro/nemoclaw.
 dependencies: []
 path: ""
 defaultUsername: ""
