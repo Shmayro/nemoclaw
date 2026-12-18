@@ -7,20 +7,26 @@
 # inside the container, with `nemoclaw onboard`.
 #
 # NEMOCLAW_REF: a release tag (v0.0.145), `lkg` (NVIDIA's last known good,
-# the official installer's default) or a branch/sha (`main` for edge builds).
+# the official installer's default) or a branch/sha (the head commit of
+# NVIDIA's `v0` branch for edge builds).
 set -euo pipefail
 
 REF="${NEMOCLAW_REF:-lkg}"
 SRC=/opt/nemoclaw
 
 # Treeless clone: full commit history and tags (cheap), files only for the
-# checked-out commit, so `git describe` can name any ref, including main.
+# checked-out commit, so `git describe` can name any ref.
 git clone -q --filter=tree:0 --no-checkout https://github.com/NVIDIA/NemoClaw.git "$SRC"
 git -C "$SRC" -c advice.detachedHead=false checkout -q --detach "$REF"
 
 # Stamp the version the way NVIDIA's installer does (.version), from the
-# nearest release tag: v0.0.145 for a release, 0.0.145-16-g9e197055 for main.
-git -C "$SRC" describe --tags --match 'v[0-9]*' --exclude '*-msi-*' | sed 's/^v//' > "$SRC/.version"
+# nearest release tag: 0.0.145 for a release, 0.1.1-16-g9e197055 for a commit
+# after it. A commit no release tag reaches (a branch cut apart from the
+# releases) gets 0.0.0-g<sha> instead of failing the build.
+if ! version="$(git -C "$SRC" describe --tags --match 'v[0-9]*' --exclude '*-msi-*' 2>/dev/null)"; then
+  version="v0.0.0-g$(git -C "$SRC" rev-parse --short=8 HEAD)"
+fi
+echo "${version#v}" > "$SRC/.version"
 echo "Building NemoClaw $(cat "$SRC/.version") from ${REF}"
 
 export NEMOCLAW_NON_INTERACTIVE=1 NEMOCLAW_ACCEPT_THIRD_PARTY_SOFTWARE=1 NEMOCLAW_NO_EXPRESS=1
