@@ -75,7 +75,7 @@ docker run -d --name nemoclaw --network host --restart unless-stopped \
 |-----|------------|-----------------|
 | `latest` | NemoClaw at NVIDIA's last-known-good release (what NVIDIA's own installer installs) | Within a day of a new NemoClaw release, and weekly for OS security updates |
 | `0.0.145` (one per NemoClaw version) | That NemoClaw release, pinned | Rebuilt weekly for OS security updates while it is the current release, then frozen once a newer NemoClaw release becomes `latest` |
-| `edge` | NVIDIA's default branch of NemoClaw (`v1` today), for trying fixes before they are released | Within a day of a change on that branch |
+| `edge` | NemoClaw's `v0` branch (the line stable releases come from), for trying fixes before they are released | Within a day of a change on `v0` |
 
 Every tag is built for **amd64 and arm64**, and each architecture is smoke-tested natively before anything is published: the container starts and turns healthy, the web terminal asks for a login and accepts the generated one, the password survives a restart, `nemoclaw` and `openshell` answer, and `nemoclaw onboard` passes all its preflight checks against a real Docker daemon. If any check fails, nothing is published, the previous image stays in place and an issue is opened here.
 
@@ -185,7 +185,7 @@ Full reference: [NemoClaw CLI commands](https://docs.nvidia.com/nemoclaw/latest/
 ```bash
 docker build -t nemoclaw .                                 # NVIDIA's last-known-good release
 docker build --build-arg NEMOCLAW_REF=v0.0.145 -t nemoclaw .   # a given release
-docker build --build-arg NEMOCLAW_REF=v1 -t nemoclaw .         # NVIDIA's default branch today
+docker build --build-arg NEMOCLAW_REF=v0 -t nemoclaw .         # NemoClaw's v0 branch (edge)
 tests/smoke.sh nemoclaw                                   # the same smoke test CI runs
 ```
 

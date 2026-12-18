@@ -4,7 +4,7 @@
 #
 #   stable_ref      vX.Y.Z tag that NVIDIA's `lkg` (last known good) points at
 #   stable_version  X.Y.Z
-#   edge_ref        commit sha of NVIDIA/NemoClaw's default branch (HEAD)
+#   edge_ref        commit sha of the NVIDIA/NemoClaw branch named by EDGE_BRANCH
 #   matrix          JSON list of {channel, arch, runner, ref, version, commit} to build
 #   push            true when the build may publish (default branch, not a PR)
 #   no_cache        true for the weekly base-image refresh
@@ -14,12 +14,16 @@
 # differs from the one recorded in the published image's labels.
 #
 # Env: EVENT_NAME, SCHEDULE (cron of the scheduled run), REF_NAME,
-#      DEFAULT_BRANCH, IMAGE.
+#      DEFAULT_BRANCH, IMAGE, EDGE_BRANCH.
 set -euo pipefail
 
 UPSTREAM=https://github.com/NVIDIA/NemoClaw.git
 IMAGE="${IMAGE:-shmayro/nemoclaw}"
 WEEKLY_CRON="${WEEKLY_CRON:-23 4 * * 1}"
+# Edge follows the upstream branch of the release line `lkg` comes from: `v0`
+# (the JS CLI this image installs). NVIDIA's default branch `v1` is a Rust
+# rewrite the installer cannot build yet; move edge there with the v1 port.
+EDGE_BRANCH="${EDGE_BRANCH:-v0}"
 out="${GITHUB_OUTPUT:-/dev/stdout}"
 
 refs="$(git ls-remote --tags --heads "$UPSTREAM")"
@@ -31,10 +35,8 @@ stable_ref="$(awk -v c="$lkg_commit" '$1 == c {print $2}' <<<"$refs" \
   | sed -E 's#^refs/tags/##; s#\^\{\}$##' \
   | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)"
 [ -n "$stable_ref" ] || { echo "no vX.Y.Z tag on lkg commit ${lkg_commit}" >&2; exit 1; }
-# Edge follows whatever branch NVIDIA makes their default (`main`, then `v1`
-# since December 2026), read from the remote HEAD rather than a branch name.
-edge_commit="$(git ls-remote "$UPSTREAM" HEAD | awk '$2 == "HEAD" {print $1}')"
-[ -n "$edge_commit" ] || { echo "upstream has no default branch (HEAD)" >&2; exit 1; }
+edge_commit="$(awk -v b="refs/heads/${EDGE_BRANCH}" '$2 == b {print $1}' <<<"$refs")"
+[ -n "$edge_commit" ] || { echo "upstream has no branch ${EDGE_BRANCH}" >&2; exit 1; }
 
 # Upstream commit recorded in a published tag's labels (empty when absent).
 published_commit() {

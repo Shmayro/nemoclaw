@@ -67,7 +67,7 @@ community project, not affiliated with NVIDIA.
   (amd64, arm64) is smoke-tested natively before any tag moves; a failure
   publishes nothing and opens an issue.
 - Tags: `latest` (NVIDIA's last-known-good release), one tag per NemoClaw
-  version, `edge` (NemoClaw's default branch). Mirrored on ghcr.io/shmayro/nemoclaw.
+  version, `edge` (NemoClaw's `v0` branch). Mirrored on ghcr.io/shmayro/nemoclaw.
 - Templates for Unraid, CasaOS, Umbrel, Coolify and TrueNAS in the repository.
 
 **Commercialisation:** None. No paid tier, no hosted service, no support

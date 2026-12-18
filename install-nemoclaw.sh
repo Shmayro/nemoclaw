@@ -7,8 +7,8 @@
 # inside the container, with `nemoclaw onboard`.
 #
 # NEMOCLAW_REF: a release tag (v0.0.145), `lkg` (NVIDIA's last known good,
-# the official installer's default) or a branch/sha (the commit of NVIDIA's
-# default branch for edge builds).
+# the official installer's default) or a branch/sha (the head commit of
+# NVIDIA's `v0` branch for edge builds).
 set -euo pipefail
 
 REF="${NEMOCLAW_REF:-lkg}"
