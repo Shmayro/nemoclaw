@@ -3,7 +3,7 @@ name: Build, test and publish
 # Two channels, both amd64 + arm64, each built and smoke-tested natively
 # before anything is tagged:
 #   stable  NemoClaw at NVIDIA's `lkg` release  ->  latest, X.Y.Z
-#   edge    NemoClaw main                       ->  edge
+#   edge    NemoClaw's default branch           ->  edge
 # Daily: rebuild a channel only when upstream moved. Weekly: rebuild both
 # without cache for base-image security updates. Any failure outside a pull
 # request publishes nothing for that channel and opens (or updates) an issue.
@@ -272,7 +272,7 @@ jobs:
 
           - Run: $RUN_URL
           - NemoClaw stable (lkg): ${STABLE:-unknown}
-          - NemoClaw edge (main): ${EDGE:-unknown}"
+          - NemoClaw edge (default branch): ${EDGE:-unknown}"
           existing="$(gh issue list --label pipeline-failure --state open --json number --jq '.[0].number')"
           if [ -n "$existing" ]; then
             gh issue comment "$existing" --body "$body"

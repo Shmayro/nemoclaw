@@ -52,7 +52,8 @@ RUN case "$(dpkg --print-architecture)" in \
 
 # ── NemoClaw + OpenShell CLI ──
 # NEMOCLAW_REF: `lkg` (NVIDIA's last known good, what the official installer
-# installs), a release tag such as v0.0.145, or `main` for the edge build.
+# installs), a release tag such as v0.0.145, or a branch or commit (edge builds the
+# commit of NVIDIA's default branch).
 # The CLI lives in the image (/opt/nemoclaw), so a new image upgrades it;
 # only state (credentials, sandboxes, gateway config) lives in the volume.
 ARG NEMOCLAW_REF=lkg

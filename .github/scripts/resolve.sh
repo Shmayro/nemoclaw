@@ -4,7 +4,7 @@
 #
 #   stable_ref      vX.Y.Z tag that NVIDIA's `lkg` (last known good) points at
 #   stable_version  X.Y.Z
-#   edge_ref        commit sha of NVIDIA/NemoClaw main
+#   edge_ref        commit sha of NVIDIA/NemoClaw's default branch (HEAD)
 #   matrix          JSON list of {channel, arch, runner, ref, version, commit} to build
 #   push            true when the build may publish (default branch, not a PR)
 #   no_cache        true for the weekly base-image refresh
@@ -31,7 +31,10 @@ stable_ref="$(awk -v c="$lkg_commit" '$1 == c {print $2}' <<<"$refs" \
   | sed -E 's#^refs/tags/##; s#\^\{\}$##' \
   | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)"
 [ -n "$stable_ref" ] || { echo "no vX.Y.Z tag on lkg commit ${lkg_commit}" >&2; exit 1; }
-edge_commit="$(awk '$2 == "refs/heads/main" {print $1}' <<<"$refs")"
+# Edge follows whatever branch NVIDIA makes their default (`main`, then `v1`
+# since December 2026), read from the remote HEAD rather than a branch name.
+edge_commit="$(git ls-remote "$UPSTREAM" HEAD | awk '$2 == "HEAD" {print $1}')"
+[ -n "$edge_commit" ] || { echo "upstream has no default branch (HEAD)" >&2; exit 1; }
 
 # Upstream commit recorded in a published tag's labels (empty when absent).
 published_commit() {
